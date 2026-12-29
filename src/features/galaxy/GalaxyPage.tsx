@@ -133,8 +133,9 @@ export function GalaxyPage() {
             selectedSphereId={selectedSphere?.id ?? null}
             selectedGoalId={selectedGoalId}
             onSelectSphere={handleSelect}
-            onSelectGoal={(goalId) => {
-              if (selectedSphere) commitTarget(selectedSphere.id, goalId, 'push');
+            onSelectGoal={(goalId, sphereId) => {
+              const targetSphereId = sphereId ?? selectedSphere?.id ?? null;
+              if (targetSphereId) commitTarget(targetSphereId, goalId, 'push');
             }}
           />
         ) : (

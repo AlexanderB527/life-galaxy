@@ -171,6 +171,156 @@
   pointer-events: none;
 }
 
+.constellation-branch {
+  pointer-events: none;
+}
+
+.constellation-star {
+  cursor: pointer;
+  outline: none;
+}
+
+/* Outer circle only sets a comfortable bounding box; the inner one receives clicks
+   so the sphere node center stays clickable for selecting the sphere. */
+.constellation-star-hit {
+  r: 27px;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .constellation-star-hit {
+    r: 44px;
+  }
+}
+
+.constellation-star-target {
+  pointer-events: all;
+}
+
+.constellation-star-glow {
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.constellation-star:hover .constellation-star-glow {
+  opacity: 0.55;
+}
+
+.constellation-star:focus-visible .constellation-star-core {
+  stroke: #ffffff;
+  stroke-width: 2.2;
+}
+
+.goal-popover {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(260px, calc(100% - 16px));
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: rgb(16 24 43 / 97%);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 60%);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  /* Stars under the popover stay clickable (clicking another star switches the popover). */
+  pointer-events: none;
+}
+
+.goal-popover button {
+  pointer-events: auto;
+}
+
+.goal-popover:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.goal-popover-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goal-popover-title {
+  margin: 0;
+  padding-top: 6px;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.goal-popover-close {
+  flex: 0 0 auto;
+  width: 44px;
+  min-width: 44px;
+  padding: 6px;
+}
+
+.goal-popover-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.goal-popover-description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.goal-popover-reason {
+  margin: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.goal-popover-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+}
+
+.goal-popover-progress-caption {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.goal-popover-progress-value {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.goal-popover-over {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(131 214 174 / 40%);
+  background: rgb(131 214 174 / 16%);
+  color: var(--success);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.goal-popover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .spiral-node-actions {
   position: absolute;
   inset: 0;

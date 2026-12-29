@@ -384,6 +384,90 @@ export function buildConstellationSystem(goals: Goal[], sphereName: string): Con
   };
 }
 
+export interface MapGoalNode {
+  goal: Goal;
+  depth: number;
+  x: number;
+  y: number;
+}
+
+export interface MapGoalLayout {
+  nodes: MapGoalNode[];
+  edges: SystemEdge[];
+}
+
+const MAP_GOAL_RADII = [0, 30, 48, 64, 78];
+
+/** Compact hierarchy cluster shown around a sphere node on the main spiral map. */
+export function buildMapGoalLayout(goals: Goal[]): MapGoalLayout {
+  const ids = new Set(goals.map((goal) => goal.id));
+  const childrenByParent = new Map<string, Goal[]>();
+  const roots: Goal[] = [];
+  for (const goal of goals) {
+    const parentKey =
+      goal.parentId !== null && goal.parentId !== goal.id && ids.has(goal.parentId)
+        ? goal.parentId
+        : null;
+    if (parentKey === null) roots.push(goal);
+    else {
+      const bucket = childrenByParent.get(parentKey);
+      if (bucket) bucket.push(goal);
+      else childrenByParent.set(parentKey, [goal]);
+    }
+  }
+  roots.sort(sortGoals);
+  for (const bucket of childrenByParent.values()) bucket.sort(sortGoals);
+
+  const byDepth = new Map<number, Goal[]>();
+  const edges: SystemEdge[] = [];
+  const visited = new Set<string>();
+  let frontier: { goal: Goal; depth: number }[] = roots.map((goal) => ({ goal, depth: 1 }));
+  while (frontier.length > 0) {
+    const next: { goal: Goal; depth: number }[] = [];
+    for (const item of frontier) {
+      if (visited.has(item.goal.id)) continue;
+      visited.add(item.goal.id);
+      const bucket = byDepth.get(item.depth);
+      if (bucket) bucket.push(item.goal);
+      else byDepth.set(item.depth, [item.goal]);
+      edges.push({
+        parentId: item.depth === 1 ? null : item.goal.parentId,
+        childId: item.goal.id,
+      });
+      for (const child of childrenByParent.get(item.goal.id) ?? []) {
+        if (!visited.has(child.id)) next.push({ goal: child, depth: item.depth + 1 });
+      }
+    }
+    frontier = next;
+  }
+  for (const goal of goals) {
+    if (visited.has(goal.id)) continue;
+    visited.add(goal.id);
+    const bucket = byDepth.get(1);
+    if (bucket) bucket.push(goal);
+    else byDepth.set(1, [goal]);
+    edges.push({ parentId: null, childId: goal.id });
+  }
+
+  const nodes: MapGoalNode[] = [];
+  for (const depth of [...byDepth.keys()].sort((a, b) => a - b)) {
+    const list = byDepth.get(depth) ?? [];
+    const count = list.length;
+    const radius = MAP_GOAL_RADII[Math.min(depth, MAP_GOAL_RADII.length - 1)];
+    list.forEach((goal, index) => {
+      const angleDeg = -90 + (depth - 1) * 38 + (360 / count) * index;
+      const rad = (angleDeg * Math.PI) / 180;
+      nodes.push({
+        goal,
+        depth,
+        x: round2(radius * Math.cos(rad)),
+        y: round2(radius * Math.sin(rad)),
+      });
+    });
+  }
+  return { nodes, edges };
+}
+
 export interface SystemZoom {
   scale: number;
   tx: number;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Goal, Sphere } from '../../domain';
 import {
   CONSTELLATION_BASE_SCALE,
@@ -8,11 +8,14 @@ import {
   SPIRAL_CENTER,
   SPIRAL_VIEWBOX,
   buildConstellationSystem,
+  buildMapGoalLayout,
   computeSystemZoom,
   patternFor,
   spiralArmPath,
   spiralNodePlacement,
 } from './spiralGeometry';
+import { GoalFormDialog } from '../goals/GoalFormDialog';
+import { GoalPopover } from './GoalPopover';
 import { NodeGoalDialog, nextHorizonAfter } from './NodeGoalDialog';
 
 interface SpiralGalaxyProps {
@@ -21,7 +24,7 @@ interface SpiralGalaxyProps {
   selectedSphereId: string | null;
   selectedGoalId: string | null;
   onSelectSphere: (sphereId: string) => void;
-  onSelectGoal: (goalId: string) => void;
+  onSelectGoal: (goalId: string, sphereId?: string) => void;
 }
 
 interface BackgroundStar {
@@ -67,7 +70,14 @@ export function SpiralGalaxy({
   onSelectSphere,
   onSelectGoal,
 }: SpiralGalaxyProps) {
-  const [nodeDialog, setNodeDialog] = useState<{ parent: Goal | null } | null>(null);
+  const [nodeDialog, setNodeDialog] = useState<{
+    parent: Goal | null;
+    openPopoverOnSaved: boolean;
+  } | null>(null);
+  const [editGoal, setEditGoal] = useState<Goal | null>(null);
+  const [popoverClosed, setPopoverClosed] = useState(false);
+  const suppressedGoalRef = useRef<string | null>(null);
+  const lastGoalRef = useRef<string | null | undefined>(undefined);
   const prevSphereRef = useRef<string | null | undefined>(undefined);
   // Animate only when the selected sphere changes; goal changes inside the zoomed
   // system snap to the recalculated bbox immediately so new stars are never transiently clipped.
@@ -76,6 +86,20 @@ export function SpiralGalaxy({
   useEffect(() => {
     prevSphereRef.current = selectedSphereId;
   }, [selectedSphereId]);
+
+  useEffect(() => {
+    if (selectedGoalId === lastGoalRef.current) return;
+    lastGoalRef.current = selectedGoalId;
+    const suppressed = suppressedGoalRef.current;
+    suppressedGoalRef.current = null;
+    setPopoverClosed(selectedGoalId !== null && suppressed === selectedGoalId);
+  }, [selectedGoalId]);
+
+  function handleGoalSelect(goalId: string, sphereId?: string) {
+    suppressedGoalRef.current = null;
+    setPopoverClosed(false);
+    onSelectGoal(goalId, sphereId ?? selectedSphereId ?? undefined);
+  }
 
   const total = spheres.length;
   const placements = spheres.map((sphere, index) => ({
@@ -108,6 +132,35 @@ export function SpiralGalaxy({
         y: selectedPlacement.y + node.y,
       });
     }
+  }
+
+  const mapSystems = placements.map(({ sphere, placement }) => {
+    const sphereMapGoals = goals.filter(
+      (goal) => goal.sphereId === sphere.id && goal.status !== 'archived',
+    );
+    return { sphere, placement, layout: buildMapGoalLayout(sphereMapGoals) };
+  });
+
+  const selectedGoal = selectedGoalId
+    ? goals.find((goal) => goal.id === selectedGoalId) ?? null
+    : null;
+  const showPopover = Boolean(selectedGoal && selectedSphere && !popoverClosed);
+  let popoverStyle: CSSProperties | undefined;
+  if (selectedGoal && selectedPlacement && system) {
+    const goalWorld = nodePositions.get(selectedGoal.id) ?? {
+      x: selectedPlacement.x,
+      y: selectedPlacement.y,
+    };
+    const goalVbX = zoom.tx + zoom.scale * goalWorld.x;
+    const goalVbY = zoom.ty + zoom.scale * goalWorld.y;
+    const starInLeftHalf = goalVbX / SPIRAL_VIEWBOX.width < 0.5;
+    const starInTopHalf = goalVbY / SPIRAL_VIEWBOX.height < 0.5;
+    // Place the popover in the corner diagonal to the selected star so the star and
+    // its add-subgoal button stay visible as much as possible.
+    popoverStyle = {
+      ...(starInTopHalf ? { bottom: '10px' } : { top: '10px' }),
+      ...(starInLeftHalf ? { right: '10px' } : { left: '10px' }),
+    };
   }
 
   function overlayPosition(worldX: number, worldY: number, dx: number, dy: number) {
@@ -378,6 +431,97 @@ export function SpiralGalaxy({
                 );
               })}
 
+              <g className="spiral-map-goals">
+                {mapSystems.map(({ sphere, placement, layout }) => {
+                  const positions = new Map<string, { x: number; y: number }>();
+                  for (const node of layout.nodes) {
+                    positions.set(node.goal.id, {
+                      x: placement.x + node.x,
+                      y: placement.y + node.y,
+                    });
+                  }
+                  return layout.edges.map((edge) => {
+                    const child = positions.get(edge.childId);
+                    if (!child) return null;
+                    const parent =
+                      edge.parentId === null
+                        ? { x: placement.x, y: placement.y }
+                        : positions.get(edge.parentId) ?? { x: placement.x, y: placement.y };
+                    return (
+                      <line
+                        key={`map-branch-${sphere.id}-${edge.parentId ?? 'root'}-${edge.childId}`}
+                        className="constellation-branch"
+                        data-testid="constellation-branch"
+                        data-sphere-id={sphere.id}
+                        data-from-id={edge.parentId ?? 'root'}
+                        data-to-id={edge.childId}
+                        x1={parent.x.toFixed(2)}
+                        y1={parent.y.toFixed(2)}
+                        x2={child.x.toFixed(2)}
+                        y2={child.y.toFixed(2)}
+                        stroke={sphere.color}
+                        strokeOpacity="0.55"
+                        strokeWidth="1.1"
+                        strokeLinecap="round"
+                      />
+                    );
+                  });
+                })}
+                {mapSystems.map(({ sphere, placement, layout }) =>
+                  layout.nodes.map((node) => {
+                    const selected = node.goal.id === selectedGoalId;
+                    return (
+                      <g
+                        key={`map-star-${node.goal.id}`}
+                        className={`constellation-star${selected ? ' is-selected' : ''}`}
+                        data-testid="constellation-star"
+                        data-goal-id={node.goal.id}
+                        data-sphere-id={sphere.id}
+                        data-selected={selected ? 'true' : 'false'}
+                        transform={`translate(${(placement.x + node.x).toFixed(2)} ${(placement.y + node.y).toFixed(2)})`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Цель: ${node.goal.title}`}
+                        aria-pressed={selected}
+                        onClick={() => handleGoalSelect(node.goal.id, sphere.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            handleGoalSelect(node.goal.id, sphere.id);
+                          }
+                        }}
+                      >
+                        <title>{node.goal.title}</title>
+                        <circle className="constellation-star-hit" r="27" fill="transparent" />
+                        <circle className="constellation-star-target" r="12" fill="transparent" />
+                        <circle
+                          className="constellation-star-glow"
+                          r="6.5"
+                          fill={sphere.color}
+                          opacity="0.32"
+                        />
+                        <circle
+                          className="constellation-star-core"
+                          r="3.2"
+                          fill="#f4f7ff"
+                          stroke={sphere.color}
+                          strokeWidth="1.3"
+                        />
+                        {selected && (
+                          <circle
+                            className="constellation-star-ring"
+                            r="7.2"
+                            fill="none"
+                            stroke="#ffffff"
+                            strokeWidth="1.1"
+                          />
+                        )}
+                      </g>
+                    );
+                  }),
+                )}
+              </g>
+
               {selectedSphere && selectedPlacement && system && (
                 <g className="spiral-system" data-testid="constellation-system">
                   {system.edges.map((edge) => {
@@ -471,11 +615,11 @@ export function SpiralGalaxy({
                         tabIndex={0}
                         aria-label={`Цель: ${node.goal.title}`}
                         aria-pressed={selectedGoal}
-                        onClick={() => onSelectGoal(node.goal.id)}
+                        onClick={() => handleGoalSelect(node.goal.id)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            onSelectGoal(node.goal.id);
+                            handleGoalSelect(node.goal.id);
                           }
                         }}
                       >
@@ -539,7 +683,7 @@ export function SpiralGalaxy({
                   BUTTON_OFFSET_PX,
                   0,
                 )}
-                onClick={() => setNodeDialog({ parent: null })}
+                onClick={() => setNodeDialog({ parent: null, openPopoverOnSaved: false })}
               >
                 +
               </button>
@@ -566,13 +710,26 @@ export function SpiralGalaxy({
                       dx,
                       dy,
                     )}
-                    onClick={() => setNodeDialog({ parent: node.goal })}
+                    onClick={() => setNodeDialog({ parent: node.goal, openPopoverOnSaved: false })}
                   >
                     +
                   </button>
                 );
               })}
             </div>
+          )}
+
+          {showPopover && selectedGoal && selectedSphere && (
+            <GoalPopover
+              goal={selectedGoal}
+              sphere={selectedSphere}
+              style={popoverStyle}
+              onClose={() => setPopoverClosed(true)}
+              onEdit={(goal) => setEditGoal(goal)}
+              onAddSubgoal={(goal) =>
+                setNodeDialog({ parent: goal, openPopoverOnSaved: true })
+              }
+            />
           )}
         </div>
       </div>
@@ -582,7 +739,24 @@ export function SpiralGalaxy({
           sphere={selectedSphere}
           parent={nodeDialog.parent}
           onClose={() => setNodeDialog(null)}
-          onSaved={(goal) => onSelectGoal(goal.id)}
+          onSaved={(goal) => {
+            if (nodeDialog.openPopoverOnSaved) {
+              handleGoalSelect(goal.id, selectedSphere.id);
+            } else {
+              suppressedGoalRef.current = goal.id;
+              setPopoverClosed(true);
+              onSelectGoal(goal.id, selectedSphere.id);
+            }
+          }}
+        />
+      )}
+
+      {editGoal && selectedSphere && (
+        <GoalFormDialog
+          key={editGoal.id}
+          sphere={selectedSphere}
+          goal={editGoal}
+          onClose={() => setEditGoal(null)}
         />
       )}
     </>
