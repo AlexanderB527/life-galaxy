@@ -324,10 +324,16 @@ async function restoreStoredHandle(): Promise<void> {
     const stored = await loadAgentHandle();
     if (!stored) return;
     if (typeof stored.getFile !== 'function' || typeof stored.createWritable !== 'function') return;
-    if (typeof stored.queryPermission === 'function') {
-      const permission = await stored
-        .queryPermission({ mode: 'readwrite' })
-        .catch(() => 'prompt' as PermissionState);
+    if (typeof stored.queryPermission === 'function' || typeof stored.requestPermission === 'function') {
+      let permission: PermissionState = 'prompt';
+      if (typeof stored.queryPermission === 'function') {
+        permission = await stored.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt' as PermissionState);
+      }
+      if (permission !== 'granted' && typeof stored.requestPermission === 'function') {
+        permission = await stored
+          .requestPermission({ mode: 'readwrite' })
+          .catch(() => 'prompt' as PermissionState);
+      }
       if (permission !== 'granted') return;
     }
     const file = await stored.getFile();
@@ -453,10 +459,9 @@ export async function connectAgentFile(): Promise<void> {
     try {
       handles = await picker({
         multiple: false,
-        excludeAcceptAllOption: false,
         types: [
           {
-            description: 'Резервная копия Life Galaxy (JSON)',
+            description: 'Life Galaxy JSON',
             accept: { 'application/json': ['.json'] },
           },
         ],
