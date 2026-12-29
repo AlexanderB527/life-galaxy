@@ -21,7 +21,9 @@ export default defineConfig({
     baseURL: BASE_URL,
     channel: 'chrome',
     trace: 'on-first-retry',
-    screenshot: 'only-on-failure',
+    // Explicit page.screenshot calls write to reports/screenshots; Playwright artifact screenshots
+    // caused transient EBUSY unlink errors on Windows and masked real assertion failures.
+    screenshot: 'off',
     video: 'off',
     actionTimeout: 10_000,
     navigationTimeout: 20_000,

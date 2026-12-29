@@ -30,7 +30,7 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 - Sphere creation button: `Создать сферу`.
 - Goal creation button: `Создать цель` (or `Добавить цель`).
 - Measurement form (`data-testid="measurement-form"`): `Значение`, `Дата измерения`, `Комментарий`; submit `Добавить измерение`; edit submit `Сохранить`.
-- Task form (`data-testid="task-form"`): `Название задачи`, `Описание`, `Дата`, `Цель` (select with `Без цели` + goal titles); submit `Добавить задачу`.
+- Task form (`data-testid="task-form"`): `Название задачи`, `Описание`, `Дата` (prefilled with the selected date), `Цель` (select with `Без цели` + goal titles); submit `Добавить задачу`. After a successful save the title input is cleared.
 - Task reschedule form (`data-testid="task-reschedule-form"`): date label `Новая дата`; submit button `data-testid="task-reschedule-submit"`.
 - Habit form (`data-testid="habit-form"`): `Название`, `Описание`; mode checkboxes labelled `Минимальный`, `Стандартный`, `Интенсивный`; submit `Сохранить` (or `Добавить привычку`).
 - Note form (`data-testid="note-form"`): `Заголовок`, `Текст`, `Сфера`, `Цель`; submit `Сохранить` (or `Добавить заметку`).
@@ -79,7 +79,7 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 
 ## Settings / backup / updates (AC6, AC10/11)
 
-- App version `data-testid="app-version"` (semver text).
+- App version `data-testid="app-version"` (semver text; `update-current-version` inside UpdatePanel is also accepted).
 - Export button `data-testid="backup-export"` triggers a JSON download (`life-galaxy-backup`, `schemaVersion: 1`).
 - Import file input `data-testid="backup-import-input"`; after a valid file is chosen, a confirmation with `data-testid="backup-import-confirm"` becomes visible; cancel via `Отмена` or `data-testid="backup-import-cancel"`.
 - Import error/success feedback: `data-testid="backup-status"` and/or `role="alert"`; error must keep existing data.

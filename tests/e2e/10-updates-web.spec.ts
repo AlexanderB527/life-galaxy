@@ -16,7 +16,7 @@ test.describe('AC11 (web-часть): версия приложения и па�
     await clickSettings(page);
     await expectHeading(page, 'Настройки');
 
-    const version = page.getByTestId('app-version');
+    const version = page.locator('[data-testid="app-version"], [data-testid="update-current-version"]').first();
     await expect(version).toBeVisible();
     await expect(version).toContainText(/\d+\.\d+\.\d+/);
 

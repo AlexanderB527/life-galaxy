@@ -64,9 +64,10 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
   test('ключевые кликабельные зоны не меньше 44 CSS px', async ({ page }) => {
     await openApp(page);
     await expectNoFatalError(page);
+    // No Playwright-only pseudo-classes (:visible) here: these selectors run in the browser DOM.
     const ctaSelectors = [
-      'nav[aria-label="Основная навигация"]:visible a',
-      'a[aria-label="Настройки"]:visible',
+      'nav[aria-label="Основная навигация"] a',
+      'a[aria-label="Настройки"]',
       'main button',
       'main [role="tab"]',
       'main a.lg-btn',
@@ -78,14 +79,20 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
       const violations = await page.evaluate((selectors) => {
         const seen = new Set<Element>();
         const result: Array<{ text: string; width: number; height: number; where: string }> = [];
+        const isVisible = (el: Element): boolean => {
+          // Display:none ancestors (e.g. desktop nav on mobile, bottom nav on desktop) yield no client rects.
+          if (el.getClientRects().length === 0) return false;
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 || rect.height > 0;
+        };
         for (const selector of selectors) {
           for (const el of Array.from(document.querySelectorAll(selector))) {
             if (seen.has(el)) continue;
             seen.add(el);
-            const style = getComputedStyle(el);
-            if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+            if (!isVisible(el)) continue;
             const rect = el.getBoundingClientRect();
-            if (rect.width === 0 && rect.height === 0) continue;
             if (rect.height < 43.5 || (el.matches('a[aria-label="Настройки"], .lg-icon-btn') && rect.width < 43.5)) {
               result.push({
                 text: (el.textContent ?? el.getAttribute('aria-label') ?? '').trim().slice(0, 40),
