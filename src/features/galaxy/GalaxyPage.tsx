@@ -4,8 +4,8 @@ import { parseHash } from '../../app/router';
 import { useData } from '../../app/store';
 import { SphereFormDialog } from './SphereFormDialog';
 import { SpherePanel } from './SpherePanel';
-import { Wheel } from './Wheel';
-import { sortSpheresForWheel } from './wheelGeometry';
+import { SpiralGalaxy } from './SpiralGalaxy';
+import { sortSpheresForGalaxy } from './spiralGeometry';
 import {
   buildGalaxyHash,
   parseGalaxyHash,
@@ -14,11 +14,11 @@ import {
 } from './hash';
 import './galaxy.css';
 
-type ViewMode = 'wheel' | 'list';
+type ViewMode = 'galaxy' | 'list';
 
 export function GalaxyPage() {
   const { data } = useData();
-  const [view, setView] = useState<ViewMode>('wheel');
+  const [view, setView] = useState<ViewMode>('galaxy');
   const [hashState, setHashState] = useState<GalaxyTarget>(() => parseGalaxyHash(window.location.hash));
   const [showArchived, setShowArchived] = useState(false);
   const [sphereDialog, setSphereDialog] = useState<{ sphere: Sphere | null } | null>(null);
@@ -28,7 +28,7 @@ export function GalaxyPage() {
     const syncFromHash = () => {
       const parsed = parseGalaxyHash(window.location.hash);
       setHashState(parsed);
-      if (parsed.sphere === null) setView('wheel');
+      if (parsed.sphere === null) setView('galaxy');
     };
     window.addEventListener('hashchange', syncFromHash);
     window.addEventListener('popstate', syncFromHash);
@@ -57,7 +57,7 @@ export function GalaxyPage() {
 
   if (!data) return null;
 
-  const orderedSpheres = sortSpheresForWheel(spheres);
+  const orderedSpheres = sortSpheresForGalaxy(spheres);
   const activeSpheres = orderedSpheres.filter((sphere) => !sphere.archived);
   const archivedSpheres = orderedSpheres.filter((sphere) => sphere.archived);
   const selectedSphere = targetSphere
@@ -94,17 +94,17 @@ export function GalaxyPage() {
       <div className="lg-page-head">
         <div>
           <h1 id="galaxy-title">Галактика</h1>
-          <p className="lg-page-subtitle">Колесо сфер жизни и созвездия целей</p>
+          <p className="lg-page-subtitle">Спиральная галактика сфер и созвездия целей</p>
         </div>
         <div className="galaxy-toolbar">
           <div className="galaxy-view-toggle" role="group" aria-label="Вид галактики">
             <button
               type="button"
-              className={`lg-tab${view === 'wheel' ? ' is-active' : ''}`}
-              aria-pressed={view === 'wheel'}
-              onClick={() => setView('wheel')}
+              className={`lg-tab${view === 'galaxy' ? ' is-active' : ''}`}
+              aria-pressed={view === 'galaxy'}
+              onClick={() => setView('galaxy')}
             >
-              Колесо
+              Галактика
             </button>
             <button
               type="button"
@@ -125,12 +125,17 @@ export function GalaxyPage() {
         </div>
       </div>
 
-      <div className="galaxy-content">
-        {view === 'wheel' ? (
-          <Wheel
+      <div className={`galaxy-content spiral-view${selectedSphere ? ' has-panel' : ''}`}>
+        {view === 'galaxy' ? (
+          <SpiralGalaxy
             spheres={activeSpheres}
-            selectedId={selectedSphere?.id ?? null}
-            onSelect={handleSelect}
+            goals={data.goals}
+            selectedSphereId={selectedSphere?.id ?? null}
+            selectedGoalId={selectedGoalId}
+            onSelectSphere={handleSelect}
+            onSelectGoal={(goalId) => {
+              if (selectedSphere) commitTarget(selectedSphere.id, goalId, 'push');
+            }}
           />
         ) : (
           <section className="lg-card sphere-list-view" aria-label="Список сфер">

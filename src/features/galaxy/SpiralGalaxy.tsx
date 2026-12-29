@@ -1,0 +1,486 @@
+import type { CSSProperties } from 'react';
+import type { Goal, Sphere } from '../../domain';
+import {
+  CONSTELLATION_BASE_SCALE,
+  EMPTY_HINT,
+  ROOT_LABEL_Y,
+  SPIRAL_CENTER,
+  SPIRAL_VIEWBOX,
+  buildConstellationSystem,
+  computeSystemZoom,
+  patternFor,
+  spiralArmPath,
+  spiralPlacement,
+} from './spiralGeometry';
+
+interface SpiralGalaxyProps {
+  spheres: Sphere[];
+  goals: Goal[];
+  selectedSphereId: string | null;
+  selectedGoalId: string | null;
+  onSelectSphere: (sphereId: string) => void;
+  onSelectGoal: (goalId: string) => void;
+}
+
+interface BackgroundStar {
+  x: number;
+  y: number;
+  r: number;
+  o: number;
+}
+
+function createBackgroundStars(): BackgroundStar[] {
+  let seed = 20261230;
+  const next = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: 140 }, () => ({
+    x: Number((next() * SPIRAL_VIEWBOX.width).toFixed(1)),
+    y: Number((next() * SPIRAL_VIEWBOX.height).toFixed(1)),
+    r: Number((0.4 + next() * 1).toFixed(2)),
+    o: Number((0.12 + next() * 0.55).toFixed(2)),
+  }));
+}
+
+const BACKGROUND_STARS = createBackgroundStars();
+const ORBIT_RADII = [120, 190, 260];
+
+function truncateName(name: string, limit = 24): string {
+  const trimmed = name.trim();
+  if (trimmed.length <= limit) return trimmed;
+  return `${trimmed.slice(0, limit - 1).trimEnd()}…`;
+}
+
+function Callout({
+  sphere,
+  selected,
+  onSelect,
+}: {
+  sphere: Sphere;
+  selected: boolean;
+  onSelect: (sphereId: string) => void;
+}) {
+  const description = sphere.description.trim();
+  return (
+    <button
+      type="button"
+      className={`sphere-callout${selected ? ' is-selected' : ''}`}
+      data-testid="sphere-callout"
+      data-sphere-id={sphere.id}
+      aria-label={`Описание сферы: ${sphere.name}`}
+      aria-pressed={selected}
+      style={{ '--sphere-callout-color': sphere.color } as CSSProperties}
+      onClick={() => onSelect(sphere.id)}
+    >
+      <span className="sphere-callout-inner" data-testid="wheel-callout">
+        <span className="sphere-callout-name">{sphere.name}</span>
+        <span className="sphere-callout-desc">{description || 'Описание не задано'}</span>
+      </span>
+    </button>
+  );
+}
+
+export function SpiralGalaxy({
+  spheres,
+  goals,
+  selectedSphereId,
+  selectedGoalId,
+  onSelectSphere,
+  onSelectGoal,
+}: SpiralGalaxyProps) {
+  const total = spheres.length;
+  const placements = spheres.map((sphere, index) => ({
+    sphere,
+    placement: spiralPlacement(index, total),
+  }));
+  const selectedIndex = spheres.findIndex((sphere) => sphere.id === selectedSphereId);
+  const selectedEntry = selectedIndex >= 0 ? placements[selectedIndex] : null;
+  const selectedSphere = selectedEntry?.sphere ?? null;
+  const selectedPlacement = selectedEntry?.placement ?? null;
+
+  const sphereGoals = selectedSphere
+    ? goals.filter((goal) => goal.sphereId === selectedSphere.id)
+    : [];
+  const system = selectedSphere
+    ? buildConstellationSystem(sphereGoals, selectedSphere.name)
+    : null;
+  const zoom =
+    selectedPlacement && system
+      ? computeSystemZoom(system.bounds, selectedPlacement.x, selectedPlacement.y)
+      : { scale: 1, tx: 0, ty: 0 };
+  const zoomTransform = `translate(${zoom.tx.toFixed(2)}px, ${zoom.ty.toFixed(2)}px) scale(${zoom.scale.toFixed(3)})`;
+
+  const nodePositions = new Map<string, { x: number; y: number }>();
+  if (system && selectedPlacement) {
+    for (const node of system.nodes) {
+      nodePositions.set(node.goal.id, {
+        x: selectedPlacement.x + node.x,
+        y: selectedPlacement.y + node.y,
+      });
+    }
+  }
+
+  return (
+    <>
+      <div className="spiral-galaxy-wrap">
+        <div
+          className="galaxy-map spiral-map"
+          data-testid="galaxy-map"
+          role="group"
+          aria-label="Спиральная галактика сфер жизни"
+        >
+          <svg
+            className="spiral-svg"
+            data-testid="spiral-galaxy"
+            viewBox={`0 0 ${SPIRAL_VIEWBOX.width} ${SPIRAL_VIEWBOX.height}`}
+            preserveAspectRatio="xMidYMid meet"
+            focusable="false"
+          >
+            <defs>
+              <radialGradient id="spiral-nebula" cx="50%" cy="50%" r="62%">
+                <stop offset="0%" stopColor="#7761cb" stopOpacity="0.3" />
+                <stop offset="55%" stopColor="#3b2c7a" stopOpacity="0.11" />
+                <stop offset="100%" stopColor="#070c1a" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="spiral-core-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#f2e8ff" stopOpacity="0.85" />
+                <stop offset="30%" stopColor="#b7a0ff" stopOpacity="0.5" />
+                <stop offset="100%" stopColor="#7761cb" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+
+            <rect width={SPIRAL_VIEWBOX.width} height={SPIRAL_VIEWBOX.height} fill="#070c1a" />
+            <rect
+              width={SPIRAL_VIEWBOX.width}
+              height={SPIRAL_VIEWBOX.height}
+              fill="url(#spiral-nebula)"
+            />
+            <g aria-hidden="true">
+              {BACKGROUND_STARS.map((star, index) => (
+                <circle
+                  key={index}
+                  cx={star.x}
+                  cy={star.y}
+                  r={star.r}
+                  fill="#b5c5ee"
+                  opacity={star.o}
+                />
+              ))}
+            </g>
+
+            <g
+              className="spiral-zoom-layer"
+              data-zoom-scale={zoom.scale.toFixed(3)}
+              style={{ transform: zoomTransform }}
+            >
+              <g className="spiral-arms" aria-hidden="true">
+                {ORBIT_RADII.map((radius) => (
+                  <circle
+                    key={radius}
+                    cx={SPIRAL_CENTER.x}
+                    cy={SPIRAL_CENTER.y}
+                    r={radius}
+                    fill="none"
+                    stroke="#8595bd"
+                    strokeOpacity="0.09"
+                    strokeWidth="1"
+                    strokeDasharray="2 8"
+                  />
+                ))}
+                {[0, 1, 2].map((arm) => {
+                  const d = spiralArmPath(arm, total);
+                  const faint = arm === 2;
+                  return (
+                    <g key={arm}>
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#8d7bff"
+                        strokeOpacity={faint ? 0.05 : 0.08}
+                        strokeWidth={faint ? 20 : 30}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#a48dff"
+                        strokeOpacity={faint ? 0.09 : 0.14}
+                        strokeWidth={faint ? 7 : 11}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#cbbcff"
+                        strokeOpacity={faint ? 0.2 : 0.34}
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  );
+                })}
+              </g>
+
+              <g className="spiral-core" aria-hidden="true">
+                <circle cx={SPIRAL_CENTER.x} cy={SPIRAL_CENTER.y} r="74" fill="url(#spiral-core-glow)" />
+                <circle cx={SPIRAL_CENTER.x} cy={SPIRAL_CENTER.y} r="22" fill="#141c38" opacity="0.85" />
+                <text
+                  className="spiral-core-title"
+                  x={SPIRAL_CENTER.x}
+                  y={SPIRAL_CENTER.y - 2}
+                  textAnchor="middle"
+                  fill="#f0f4ff"
+                >
+                  Моя жизнь
+                </text>
+                <text
+                  className="spiral-core-subtitle"
+                  x={SPIRAL_CENTER.x}
+                  y={SPIRAL_CENTER.y + 14}
+                  textAnchor="middle"
+                  fill="#c0cceb"
+                >
+                  Стратегия
+                </text>
+              </g>
+
+              {placements.map(({ sphere, placement }) => {
+                const selected = sphere.id === selectedSphereId;
+                const pattern = patternFor(sphere.patternIndex);
+                const description = sphere.description.trim();
+                return (
+                  <g
+                    key={sphere.id}
+                    className={`constellation${selected ? ' is-selected' : ''}`}
+                    data-testid="constellation"
+                    data-sphere-id={sphere.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Сфера: ${sphere.name}`}
+                    aria-pressed={selected}
+                    transform={`translate(${placement.x.toFixed(2)} ${placement.y.toFixed(2)})`}
+                    onClick={() => onSelectSphere(sphere.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onSelectSphere(sphere.id);
+                      }
+                    }}
+                  >
+                    <title>{description ? `${sphere.name} — ${description}` : sphere.name}</title>
+                    <circle r="46" fill="transparent" />
+                    <g
+                      transform={`rotate(${placement.rotation.toFixed(2)}) scale(${CONSTELLATION_BASE_SCALE})`}
+                    >
+                      <circle
+                        className="constellation-glow"
+                        r="32"
+                        fill={sphere.color}
+                        opacity={selected ? 0.24 : 0.12}
+                      />
+                      <circle
+                        className="constellation-ring"
+                        r="28"
+                        fill="none"
+                        stroke={sphere.color}
+                        strokeOpacity={selected ? 0.95 : 0.45}
+                        strokeWidth={selected ? 1.6 : 1}
+                        strokeDasharray={selected ? undefined : '2 5'}
+                      />
+                      <path
+                        className="constellation-path"
+                        d={pattern.path}
+                        fill="none"
+                        stroke={sphere.color}
+                        strokeOpacity="0.9"
+                        strokeWidth="1.15"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {pattern.stars.map((star, starIndex) => (
+                        <circle
+                          key={starIndex}
+                          cx={star.x}
+                          cy={star.y}
+                          r={star.r}
+                          fill={sphere.color}
+                        />
+                      ))}
+                    </g>
+                    {!selected && (
+                      <text
+                        className="constellation-label"
+                        x="0"
+                        y="46"
+                        textAnchor="middle"
+                      >
+                        {truncateName(sphere.name)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+
+              {selectedSphere && selectedPlacement && system && (
+                <g className="spiral-system">
+                  {system.edges.map((edge) => {
+                    const child = nodePositions.get(edge.childId);
+                    if (!child) return null;
+                    const parent =
+                      edge.parentId === null
+                        ? { x: selectedPlacement.x, y: selectedPlacement.y }
+                        : nodePositions.get(edge.parentId) ?? {
+                            x: selectedPlacement.x,
+                            y: selectedPlacement.y,
+                          };
+                    return (
+                      <line
+                        key={`${edge.parentId ?? 'root'}-${edge.childId}`}
+                        data-testid="goal-branch"
+                        data-from-id={edge.parentId ?? 'root'}
+                        data-to-id={edge.childId}
+                        x1={parent.x.toFixed(2)}
+                        y1={parent.y.toFixed(2)}
+                        x2={child.x.toFixed(2)}
+                        y2={child.y.toFixed(2)}
+                        stroke={selectedSphere.color}
+                        strokeOpacity="0.6"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+
+                  {system.nodes.length === 0 && (
+                    <text
+                      className="spiral-hint"
+                      data-testid="constellation-empty-hint"
+                      x={selectedPlacement.x}
+                      y={selectedPlacement.y + 46}
+                      textAnchor="middle"
+                    >
+                      {EMPTY_HINT}
+                    </text>
+                  )}
+
+                  <g
+                    className="constellation-root-star"
+                    data-testid="constellation-root-star"
+                    data-sphere-id={selectedSphere.id}
+                    role="img"
+                    aria-label={`Ядро созвездия: ${selectedSphere.name}`}
+                    transform={`translate(${selectedPlacement.x.toFixed(2)} ${selectedPlacement.y.toFixed(2)})`}
+                  >
+                    <circle r="30" fill={selectedSphere.color} opacity="0.14" />
+                    <circle r="18" fill={selectedSphere.color} opacity="0.26" />
+                    <circle
+                      r="11"
+                      fill="none"
+                      stroke={selectedSphere.color}
+                      strokeWidth="1"
+                      strokeOpacity="0.75"
+                    />
+                    <circle
+                      className="constellation-root-core"
+                      r="7"
+                      fill="#f4f7ff"
+                      stroke={selectedSphere.color}
+                      strokeWidth="2"
+                    />
+                    <text
+                      className="constellation-root-label"
+                      x="0"
+                      y={ROOT_LABEL_Y}
+                      textAnchor="middle"
+                      fill="#e5ebff"
+                    >
+                      {selectedSphere.name}
+                    </text>
+                  </g>
+
+                  {system.nodes.map((node) => {
+                    const selectedGoal = node.goal.id === selectedGoalId;
+                    const worldX = selectedPlacement.x + node.x;
+                    const worldY = selectedPlacement.y + node.y;
+                    return (
+                      <g
+                        key={node.goal.id}
+                        className={`goal-star${selectedGoal ? ' is-selected' : ''}`}
+                        data-testid="goal-star"
+                        data-goal-id={node.goal.id}
+                        data-selected={selectedGoal ? 'true' : 'false'}
+                        transform={`translate(${worldX.toFixed(2)} ${worldY.toFixed(2)})`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Цель: ${node.goal.title}`}
+                        aria-pressed={selectedGoal}
+                        onClick={() => onSelectGoal(node.goal.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            onSelectGoal(node.goal.id);
+                          }
+                        }}
+                      >
+                        <title>{node.goal.title}</title>
+                        <circle r="19" fill="transparent" />
+                        <circle
+                          className="goal-star-glow"
+                          r="10"
+                          fill={selectedSphere.color}
+                          opacity="0.24"
+                        />
+                        <circle
+                          className="goal-star-core"
+                          r="4.2"
+                          fill="#f4f7ff"
+                          stroke={selectedSphere.color}
+                          strokeWidth="1.8"
+                        />
+                        {selectedGoal && (
+                          <circle
+                            className="goal-star-ring"
+                            r="8"
+                            fill="none"
+                            stroke="#e5ebff"
+                            strokeWidth="1.1"
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {system.nodes.map((node) => (
+                    <text
+                      key={`label-${node.goal.id}`}
+                      className="goal-star-label"
+                      x={(selectedPlacement.x + node.labelX).toFixed(2)}
+                      y={(selectedPlacement.y + node.labelY).toFixed(2)}
+                      textAnchor={node.labelAnchor}
+                      fill="#e5ebff"
+                      aria-hidden="true"
+                    >
+                      {node.labelText}
+                    </text>
+                  ))}
+                </g>
+              )}
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div className="galaxy-legend" aria-label="Описания сфер">
+        {spheres.map((sphere) => (
+          <Callout
+            key={sphere.id}
+            sphere={sphere}
+            selected={sphere.id === selectedSphereId}
+            onSelect={onSelectSphere}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
