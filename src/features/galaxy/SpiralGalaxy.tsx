@@ -179,7 +179,7 @@ export function SpiralGalaxy({
     <>
       <div className="spiral-galaxy-wrap">
         <div
-          className="galaxy-map spiral-map"
+          className={`galaxy-map spiral-map${showPopover ? ' has-popover' : ''}`}
           data-testid="galaxy-map"
           role="group"
           aria-label="Спиральная галактика сфер жизни"

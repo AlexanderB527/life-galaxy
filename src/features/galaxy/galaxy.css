@@ -323,7 +323,10 @@
 
 .spiral-node-actions {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  aspect-ratio: 720 / 660;
   z-index: 2;
   pointer-events: none;
 }
@@ -773,6 +776,22 @@
 
   .spiral-view.has-panel .sphere-panel {
     grid-area: panel;
+  }
+}
+
+@media (max-width: 760px) {
+  /* On narrow screens the popover flows under the SVG inside the same map card:
+     all constellation stars stay unobstructed and clickable. */
+  .spiral-map.has-popover .goal-popover {
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 8px;
   }
 }
 
