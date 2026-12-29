@@ -22,3 +22,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+# Local personal data for AI agents (never commit real data)
+/data/
+/.life-galaxy/
