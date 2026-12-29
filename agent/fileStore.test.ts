@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SPHERE_PRESETS,
   createBackup,
@@ -25,6 +25,7 @@ async function tempDataPath(fileName = 'life-galaxy.json'): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
   viRestoreEnv();
   for (const dir of tempDirs.splice(0)) {
     await rm(dir, { recursive: true, force: true });
@@ -222,17 +223,26 @@ describe('FileStore validation and atomicity', () => {
     const dataPath = await tempDataPath();
     const store = new FileStore({ dataPath });
     const initial = await store.readBackup();
-    const created = await store.mutate((data) => {
-      const sphere = makeSphere({ id: 's-added', name: 'Добавленная' });
-      data.spheres.push(sphere);
-      return sphere;
-    });
-    expect(created.id).toBe('s-added');
-    const after = await store.readBackup();
-    expect(after.exportedAt).not.toBe(initial.exportedAt);
-    expect(after.data.spheres).toHaveLength(7);
-    expect(after.data.spheres.some((s) => s.id === 's-added')).toBe(true);
-    expect((await readdir(path.dirname(dataPath))).length).toBe(1);
+    const laterIso = new Date(Date.parse(initial.exportedAt) + 60_000).toISOString();
+    try {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(laterIso));
+
+      const created = await store.mutate((data) => {
+        const sphere = makeSphere({ id: 's-added', name: 'Добавленная' });
+        data.spheres.push(sphere);
+        return sphere;
+      });
+      expect(created.id).toBe('s-added');
+      const after = await store.readBackup();
+      expect(after.exportedAt).toBe(laterIso);
+      expect(after.exportedAt).not.toBe(initial.exportedAt);
+      expect(after.data.spheres).toHaveLength(7);
+      expect(after.data.spheres.some((s) => s.id === 's-added')).toBe(true);
+      expect((await readdir(path.dirname(dataPath))).length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('replace validates and atomically replaces state, or throws without changing the file', async () => {

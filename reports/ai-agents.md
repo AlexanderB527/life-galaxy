@@ -62,7 +62,7 @@
 - `notes list [--query Q]`; `notes add --title T --body B [--sphere-id S] [--goal-id G]`; `notes search <query> | --query Q`
 - `measurements add --goal-id G --value N --measured-on YYYY-MM-DD [--comment C]`; `measurements list [--goal-id G]`
 - `import <file.json>`
-- `help` (или `npm run agent -- help`) — печатает USAGE.
+- `help`, `--help`, `-h` (например, `npm run agent -- --help`) — печатает USAGE и выходит с кодом 0 (исправлено после находки QA, покрыто тестом `agent/cli.test.ts`).
 
 ## Что реально проверено (свежий прогон 2026-12-30)
 
