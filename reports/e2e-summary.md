@@ -1,6 +1,6 @@
 # E2E summary — Life Galaxy (QA)
 
-Дата финального прогона: **2026-12-29, 21:40–21:44 (Europe/Moscow, UTC+3)**  
+Дата финального прогона: **2026-12-29, 21:47–21:51 (Europe/Moscow, UTC+3)**  
 Статус: **full e2e suite PASS** на production-сборке (desktop 1440×900 + mobile 390×844),
 включая **колесо сфер v1.3** (8 стартовых сфер по образцу, без сайдбара, быстрая постановка задачи) и
 **веб-портал v1.2** (deep links, история, tab-sync, блок настроек, subpath `/life-galaxy/`).
@@ -27,7 +27,7 @@ APK/обновление на физических Android-устройства�
 | `npm run build` | **PASS** — `tsc --noEmit` + `vite build`, 89 модулей, PWA precache 15 entries, сгенерированы `dist/sw.js`, `dist/manifest.webmanifest`; ассеты `index--uGK44f-.js`, `index-Wkfk50ZV.css`, `web-*.js`. |
 | `npm test` | **PASS** — Vitest 4.1.12: 12 test files, **117 tests passed** (6.74s; включая `browserStorage.test.ts`, `tabSync.test.ts`, wheel/migration тесты core). |
 | `npm run typecheck` | **PASS** (отдельно и в составе `npm run build`; `tsc --noEmit` покрывает `src`, `tests`, `playwright.config.ts`). |
-| `npx playwright test --workers=1 --reporter=list` | **PASS** — 76 tests: **74 passed, 2 skipped, 0 failed** (3.3 min), последовательно, без конфликтов порта. Skipped — статические repo-privacy тесты в mobile-проекте (выполняются один раз в desktop-chrome по дизайну). |
+| `npx playwright test --workers=1 --reporter=list` | **PASS** — 76 tests: **74 passed, 2 skipped, 0 failed** (3.8 min), последовательно, без конфликтов порта. Skipped — статические repo-privacy тесты в mobile-проекте (выполняются один раз в desktop-chrome по дизайну). |
 | Subpath-сборка `/life-galaxy/` (внутри `15-pages-subpath.spec.ts`) | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` + preview под `/life-galaxy/`; manifest/SW/offline/активы под subpath, desktop+mobile (включая колесо v1.3). |
 
 Web-сервер для e2e: `npm run preview -- --port 4173 --strictPort --host 127.0.0.1`
