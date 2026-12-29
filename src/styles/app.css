@@ -1,0 +1,209 @@
+.app-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow-x: clip;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgb(9 14 30 / 86%);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top);
+}
+
+.app-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1180px;
+  min-height: var(--header-height);
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  margin-right: auto;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #e5ebff 0 2.2px, transparent 2.8px),
+    radial-gradient(circle at 78% 30%, #83d6ae 0 1.8px, transparent 2.4px),
+    radial-gradient(circle at 22% 72%, #efa1c2 0 1.8px, transparent 2.4px),
+    radial-gradient(circle at 50% 50%, rgb(119 97 203 / 55%), rgb(128 183 255 / 10%) 60%, transparent 72%);
+  border: 1px solid rgb(128 183 255 / 45%);
+  box-shadow: 0 0 16px rgb(119 97 203 / 55%);
+}
+
+.brand-name {
+  font-size: 16px;
+}
+
+.desktop-nav {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.desktop-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.desktop-nav a:hover {
+  color: var(--text);
+  background: rgb(128 183 255 / 8%);
+}
+
+.desktop-nav a.is-active {
+  color: var(--text);
+  background: rgb(128 183 255 / 16%);
+  box-shadow: inset 0 0 0 1px rgb(128 183 255 / 35%);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  background: rgb(128 183 255 / 10%);
+  text-decoration: none;
+}
+
+.icon-btn.is-active {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: rgb(128 183 255 / 14%);
+}
+
+.app-main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px 16px calc(var(--bottom-nav-height) + 28px + env(safe-area-inset-bottom));
+  min-width: 0;
+}
+
+.app-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.app-state--error h1 {
+  color: var(--text);
+  font-size: 20px;
+}
+
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  min-height: var(--bottom-nav-height);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: rgb(12 19 36 / 94%);
+  border-top: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+}
+
+.bottom-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-decoration: none;
+}
+
+.bottom-nav a:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.bottom-nav a.is-active {
+  color: var(--accent);
+  background: rgb(128 183 255 / 10%);
+}
+
+@media (min-width: 760px) {
+  .desktop-nav {
+    display: flex;
+  }
+
+  .app-main {
+    padding: 26px 24px 40px;
+  }
+
+  .bottom-nav {
+    display: none;
+  }
+
+  .brand-name {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-main {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .app-header-inner {
+    padding: 0 12px;
+  }
+}

@@ -1,0 +1,121 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  Backup,
+  CollectionItem,
+  CollectionName,
+  DataSnapshot,
+  ID,
+} from '../domain/types';
+import { createRepository, type Repository } from '../persistence/repository';
+
+export interface StoreValue {
+  data: DataSnapshot | null;
+  loading: boolean;
+  fatalError: string | null;
+  reload(): Promise<void>;
+  saveItem<K extends CollectionName>(collection: K, item: CollectionItem<K>): Promise<void>;
+  saveMany<K extends CollectionName>(collection: K, items: CollectionItem<K>[]): Promise<void>;
+  removeItem(collection: CollectionName, id: ID): Promise<void>;
+  deleteSphere(sphereId: ID): Promise<void>;
+  deleteGoal(goalId: ID): Promise<void>;
+  deleteHabit(habitId: ID): Promise<void>;
+  importBackup(raw: unknown): Promise<void>;
+  exportBackup(): Promise<Backup>;
+}
+
+const StoreContext = createContext<StoreValue | null>(null);
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function DataProvider({
+  children,
+  repository,
+}: {
+  children: ReactNode;
+  repository?: Repository;
+}) {
+  const [repo, setRepo] = useState<Repository | null>(repository ?? null);
+  const [data, setData] = useState<DataSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [fatalError, setFatalError] = useState<string | null>(null);
+
+  const refresh = useCallback(async (target: Repository) => {
+    setData(await target.loadAll());
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setFatalError(null);
+      try {
+        const instance = repository ?? (await createRepository());
+        if (cancelled) return;
+        setRepo(instance);
+        const snapshot = await instance.loadAll();
+        if (!cancelled) setData(snapshot);
+      } catch (error) {
+        if (!cancelled) setFatalError(errorMessage(error));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [repository]);
+
+  const mutate = useCallback(
+    async (action: (target: Repository) => Promise<void>) => {
+      if (!repo) throw new Error('Хранилище ещё не готово');
+      await action(repo);
+      await refresh(repo);
+    },
+    [repo, refresh],
+  );
+
+  const value = useMemo<StoreValue>(
+    () => ({
+      data,
+      loading,
+      fatalError,
+      reload: async () => {
+        if (repo) await refresh(repo);
+      },
+      saveItem: (collection, item) => mutate((target) => target.put(collection, item)),
+      saveMany: (collection, items) => mutate((target) => target.putMany(collection, items)),
+      removeItem: (collection, id) => mutate((target) => target.remove(collection, id)),
+      deleteSphere: (sphereId) => mutate((target) => target.deleteSphereCascade(sphereId)),
+      deleteGoal: (goalId) => mutate((target) => target.deleteGoalCascade(goalId)),
+      deleteHabit: (habitId) => mutate((target) => target.deleteHabitCascade(habitId)),
+      importBackup: async (raw) => {
+        if (!repo) throw new Error('Хранилище ещё не готово');
+        const snapshot = await repo.importBackup(raw);
+        setData(snapshot);
+      },
+      exportBackup: async () => {
+        if (!repo) throw new Error('Хранилище ещё не готово');
+        return repo.exportBackup();
+      },
+    }),
+    [data, loading, fatalError, repo, refresh, mutate],
+  );
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useData(): StoreValue {
+  const value = useContext(StoreContext);
+  if (!value) throw new Error('useData must be used inside DataProvider');
+  return value;
+}

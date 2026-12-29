@@ -1,0 +1,211 @@
+# Life Galaxy — рабочие контракты (v1, Phase 0)
+
+Единый источник истины для команды. Владелец файла-контракта — Lead; изменения только через Lead.
+Типы сущностей — в `src/domain/types.ts` (уже в репозитории).
+
+## Правила работы в команде
+
+- Каждый тиммейт работает в своём git worktree. Перед работой: `npm ci --no-audit --no-fund` в корне своего worktree (зависимости уже в `package.json`/`package-lock.json`).
+- **Не редактировать файлы вне своей зоны владения** (таблица ниже). Нужна зависимость или правка общего файла — сообщение Lead, не правка.
+- `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `index.html`, `src/app/**`, `src/styles/**`, `src/components/ui/**`, `src/domain/types.ts` — только Lead.
+- Никаких сетевых вызовов в домене/persistence/UI, кроме GitHub Releases API и скачивания APK в `src/features/updates/**` (release).
+- Только синтетические данные в тестах и демо. Никаких секретов, ключей, реальных личных данных в репозитории.
+- Нельзя использовать `dangerouslySetInnerHTML`; пользовательский текст (включая HTML в заметках) выводится как текст.
+- Русский UI-язык. Доступность: кликабельные зоны ≥ 44 CSS px, видимый `:focus-visible`, работает клавиатура, уважается `prefers-reduced-motion`, нет горизонтального overflow на 390×844 и 1440×900.
+- Перед сдачей: `npm test` (для затронутых тестов), `npm run typecheck` и `npm run build` должны быть зелёными (для UI также — e2e-селекторы и `data-testid` в отчёте).
+- Коммиты локально в своей ветке (conventional commits: `feat:`, `fix:`, `test:`, `chore:`), не пушить в origin. Lead сам мержит и пушит.
+- Отчёт о завершении — краткий: что сделано, изменённые файлы, команды и результаты, известные ограничения, что проверить.
+
+## Зоны владения
+
+| Владелец | Файлы/папки |
+|---|---|
+| **Lead** | `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`, `public/**`, `src/main.tsx`, `src/app/**`, `src/styles/**`, `src/components/ui/**`, `src/domain/types.ts`, `README.md`, `AGENTS.md`, `docs/**`, `references/**` |
+| **core** | `src/domain/**` (кроме `types.ts`), `src/persistence/**`, co-located `src/domain/**/*.test.ts`, `src/persistence/**/*.test.ts` |
+| **ui-galaxy** | `src/features/galaxy/**`, `src/features/goals/**`, `src/features/measurements/**` |
+| **ui-daily** | `src/features/today/**`, `src/features/habits/**`, `src/features/notes/**`, `src/features/review/**`, `src/features/settings/**` (в `SettingsPage` сохранить рендер `<UpdatePanel />` из `../updates/UpdatePanel`) |
+| **release** | `android/**`, `capacitor.config.ts`, `.github/workflows/**`, `src/native/**`, `src/features/updates/**` |
+| **qa** | `tests/e2e/**`, `playwright.config.ts`, `reports/**` (скриншоты и отчёты; `reports/screenshots/**` можно коммитить) |
+
+Точки входа, которые нельзя переименовывать (экспорт с тем же именем):
+- `src/features/galaxy/GalaxyPage.tsx` → `GalaxyPage` (ui-galaxy)
+- `src/features/today/TodayPage.tsx` → `TodayPage`; `src/features/review/ReviewPage.tsx` → `ReviewPage`; `src/features/notes/NotesPage.tsx` → `NotesPage`; `src/features/settings/SettingsPage.tsx` → `SettingsPage` (ui-daily)
+- `src/features/updates/UpdatePanel.tsx` → `UpdatePanel` (release)
+- `src/persistence/repository.ts` → `createRepository`, типы `Repository`, `RepositoryOptions` (core)
+
+## Хранилище и store
+
+`src/app/store.tsx` (Lead) — `useData(): StoreValue`. Провайдер загружает снимок при старте; после каждой мутации перечитывает снимок.
+```ts
+interface StoreValue {
+  data: DataSnapshot | null;       // null только пока loading
+  loading: boolean;
+  fatalError: string | null;
+  reload(): Promise<void>;
+  saveItem<K extends CollectionName>(collection: K, item: CollectionItem<K>): Promise<void>;
+  saveMany<K extends CollectionName>(collection: K, items: CollectionItem<K>[]): Promise<void>;
+  removeItem(collection: CollectionName, id: ID): Promise<void>;
+  deleteSphere(sphereId: ID): Promise<void>;
+  deleteGoal(goalId: ID): Promise<void>;
+  deleteHabit(habitId: ID): Promise<void>;
+  importBackup(raw: unknown): Promise<void>; // бросает Error; при ошибке данные прежние
+  exportBackup(): Promise<Backup>;
+}
+```
+UI вызывает `await saveItem(...)` и затем полагается на обновлённый `data`. Ошибки показывать пользователю (alert/строка ошибки), не глотать.
+
+## Persistence (`src/persistence/repository.ts`, реализует core)
+
+```ts
+export interface RepositoryOptions { dbName?: string; }
+export interface Repository {
+  loadAll(): Promise<DataSnapshot>;
+  put<K extends CollectionName>(collection: K, item: CollectionItem<K>): Promise<void>;
+  putMany<K extends CollectionName>(collection: K, items: CollectionItem<K>[]): Promise<void>;
+  remove(collection: CollectionName, id: ID): Promise<void>;
+  exportBackup(): Promise<Backup>;
+  importBackup(raw: unknown): Promise<DataSnapshot>;
+  deleteGoalCascade(goalId: ID): Promise<void>;
+  deleteSphereCascade(sphereId: ID): Promise<void>;
+  deleteHabitCascade(habitId: ID): Promise<void>;
+}
+export async function createRepository(options?: RepositoryOptions): Promise<Repository>;
+```
+Требования:
+- IndexedDB через `idb`, БД по умолчанию `life-galaxy`, schema version 1, отдельный store на каждую коллекцию (`spheres`, `goals`, `measurements`, `tasks`, `habits`, `habitDays`, `notes`) + `meta`. Ключи: `id` у всех, кроме `habitDays` — ключ `date`. В `meta` хранить `schemaVersion` и флаг `seeded`. Миграции — через `upgrade(db, oldVersion, newVersion, tx)` с явными шагами (v1 — создание stores); предусмотреть ветку будущих версий.
+- На **свежей** БД один раз создать 7 стартовых сфер из `DEFAULT_SPHERE_PRESETS` (`DEFAULT_SPHERE_PRESETS.map(p => ({...p, id: newId(), description:'', archived:false, createdAt: now, updatedAt: now}))`), выставить `seeded=true`. Если пользователь потом удалил все сферы — не пересевать.
+- `put`/`putMany` — upsert; `putMany` в одной транзакции. `remove` для `habitDays` принимает `date` как `id`.
+- `exportBackup()` → `createBackup(await loadAll())`.
+- `importBackup(raw)`: `validateBackup(raw)`; при ошибке — `throw new Error(errors.join('; '))` без записи. При успехе — одна readwrite-транзакция по всем 7 stores: clear + put всех записей; ошибка транзакции → abort (данные прежние); после commit — вернуть новый `DataSnapshot`, `meta.seeded=true`.
+- `deleteGoalCascade(goalId)`: `ids = goalSubtreeIds(goals, goalId)`. В одной транзакции: удалить goals с id ∈ ids, measurements с goalId ∈ ids, tasks с goalId ∈ ids; у notes с goalId ∈ ids выставить `goalId=null` (сами заметки сохранить). Неизвестный id — no-op.
+- `deleteSphereCascade(sphereId)`: все goals сферы + их потомки (`goalSubtreeIds` для каждого корня сферы) → те же удаления, что выше, плюс удалить саму сферу; у notes с `sphereId===sphereId` выставить `sphereId=null`, у notes с `goalId ∈ deletedGoals` выставить `goalId=null`. Задачи/измерения/цели — удалить (это и есть «связанные данные» из подтверждения).
+- `deleteHabitCascade(habitId)`: удалить привычку; в habitDays удалить этот id из `completedHabitIds` (сами дни сохранить).
+- Тесты persistence — Vitest + `fake-indexeddb` (`import 'fake-indexeddb/auto'`), уникальное `dbName` на тест; проверять миграцию/сид, CRUD, export/import (в т.ч. невалидный импорт не меняет данные), каскады.
+
+## Домен (`src/domain/index.ts`, реализует core)
+
+Все функции чистые (кроме генерации id/даты по умолчанию), импортируются UI из `../domain` / `../../domain` (index реэкспортирует также типы из `./types`). Сигнатуры и поведение:
+
+```ts
+// id / даты
+export function newId(): string;                              // crypto.randomUUID() с fallback
+export function nowIso(): ISODateTime;                        // new Date().toISOString()
+export function toDateKey(date?: Date): DateKey;              // локальная дата YYYY-MM-DD, по умолчанию сегодня
+export function isValidDateKey(value: string): boolean;        // строгий YYYY-MM-DD + существующая календарная дата
+export function parseDateKey(key: DateKey): Date;              // локальная полночь; бросает при невалидном ключе
+export function addDays(key: DateKey, days: number): DateKey;
+export interface DateRange { start: DateKey; end: DateKey; }  // включительно
+export function getWeekRange(key: DateKey): DateRange;        // пн–вс
+export function getMonthRange(key: DateKey): DateRange;
+export function getQuarterRange(key: DateKey): DateRange;     // календарный квартал
+export function getQuarterNumber(key: DateKey): 1 | 2 | 3 | 4;
+export function isDateInRange(key: DateKey, range: DateRange): boolean;
+export function eachDateInRange(range: DateRange): DateKey[];
+
+// сферы / цели / измерения
+export function validateSphere(sphere: Sphere): string[];      // пустой массив = ок (название не пустое после trim)
+export function validateGoal(goal: Goal, allGoals: Goal[]): string[];
+export interface GoalProgress { percent: number; rawPercent: number; overachieved: boolean; }
+export function getLatestMeasurement(goalId: ID, measurements: Measurement[]): Measurement | null; // максимум по measuredOn, при равенстве — по createdAt
+export function getMeasurementHistory(goalId: ID, measurements: Measurement[]): Measurement[];     // по measuredOn возр., затем createdAt
+export function validateMeasurement(measurement: Measurement, goal: Goal): string[];
+export function computeNumericProgress(goal: Goal, latest: Measurement | null): GoalProgress | null;
+export function computeStagesProgress(goal: Goal): GoalProgress | null;
+export function computeGoalProgress(goal: Goal, measurements: Measurement[]): GoalProgress | null;
+export function nextSphereDefaults(spheres: Sphere[]): { color: string; patternIndex: number };
+export function goalSubtreeIds(goals: Goal[], rootId: ID): ID[]; // включает root; [] если root не найден
+
+// задачи
+export function validateTask(task: Task, goals: Goal[]): string[];
+export function createTask(input: { title: string; description?: string; date: DateKey; goalId?: ID | null }, now?: ISODateTime): Task;
+export function changeTaskStatus(task: Task, status: TaskStatus, at?: ISODateTime): Task;
+export function rescheduleTask(task: Task, newDate: DateKey, at?: ISODateTime): Task;
+export interface TaskStats { planned: number; done: number; cancelled: number; active: number; percent: number | null; }
+export function computeTaskStats(tasks: Task[]): TaskStats;
+export function getTasksForDate(tasks: Task[], date: DateKey): Task[];
+export function getTasksInRange(tasks: Task[], range: DateRange): Task[];
+
+// привычки
+export function validateHabit(habit: Habit): string[];
+export function ensureHabitDay(habitDays: HabitDay[], date: DateKey, now?: ISODateTime): HabitDay; // существующий или новый (mode:'standard', completedHabitIds:[], updatedAt: now)
+export function setHabitDayMode(day: HabitDay, mode: HabitMode, at?: ISODateTime): HabitDay;         // completedHabitIds сохраняются
+export function toggleHabitMark(day: HabitDay, habitId: ID, at?: ISODateTime): HabitDay;
+export function applicableHabits(habits: Habit[], mode: HabitMode): Habit[]; // !archived && modes.includes(mode), порядок исходный
+
+// заметки
+export function validateNote(note: Note, spheres: Sphere[], goals: Goal[]): string[]; // заголовок или текст непустые; связи существуют, если заданы
+export function searchNotes(notes: Note[], query: string): Note[]; // регистронезависимый поиск по title/body; пустой запрос → все; сортировка updatedAt desc
+
+// бэкап
+export function createEmptyData(): DataSnapshot;
+export function createBackup(data: DataSnapshot, exportedAt?: ISODateTime): Backup;
+export type BackupValidation = { ok: true; backup: Backup } | { ok: false; errors: string[] };
+export function validateBackup(raw: unknown): BackupValidation;
+```
+Правила валидации/расчётов:
+- **validateGoal:** `title` непустой; `sphereId` непустой; `parentId` не равен `id`, существует в `allGoals`, нет цикла (идти вверх по parentId); горизонт ребёнка строго больше родителя (`HORIZON_ORDER[child] > HORIZON_ORDER[parent]`), пропуск уровней разрешён; даты — валидные `DateKey` или null; `startDate <= targetDate`; если у родителя задан `targetDate` и у ребёнка задан `targetDate`, то `child.targetDate <= parent.targetDate`; numeric: `baseline` и `target` — конечные числа, `direction==='increase'` → `target > baseline`, `'decrease'` → `target < baseline` (иначе ошибка, в т.ч. равенство); stages: у этапов непустые уникальные id и непустые title.
+- **validateMeasurement:** `goalId` совпадает с целью; `value` конечное число; `measuredOn` валиден; для `metricType==='stages'` измерения не допускаются (ошибка).
+- **computeNumericProgress:** если `latest`, `baseline`, `target` не числа или `target === baseline` → `null`; `rawPercent = ((latest.value - baseline) / (target - baseline)) * 100`; `percent = min(100, max(0, rawPercent))`; `overachieved = rawPercent > 100`. Примеры: 100→80 @90 = 50%; 0→100 @25 = 25%. Без измерения → `null` (UI показывает «нет данных»). Никаких NaN/Infinity.
+- **computeStagesProgress:** этапов 0 → `null`; иначе `rawPercent = percent = completed/total*100`, `overachieved=false`.
+- **computeGoalProgress:** numeric → `computeNumericProgress(goal, getLatestMeasurement(...))`; stages → `computeStagesProgress(goal)`.
+- **nextSphereDefaults:** сначала свободный цвет из `SPHERE_COLORS` (и соответствующий `patternIndex`), иначе `existing.length % SPHERE_COLORS.length`.
+- **createTask:** `id=newId()`, `description` по умолчанию `''`, `goalId` по умолчанию `null`, `status='planned'`, `history=[]`, `createdAt=updatedAt=now ?? nowIso()`; валидировать дату (бросать Error при невалидной).
+- **changeTaskStatus:** тот же статус → вернуть тот же объект; иначе новый объект с `status`, `updatedAt=at`, `history` + `{id:newId(), type:'status', at, from, to}`.
+- **rescheduleTask:** `status==='done'` → `throw new Error('Выполненную задачу нельзя переносить')`; невалидная дата → Error; та же дата → тот же объект; иначе новый объект с `date=newDate`, `updatedAt=at`, `history` + `{id:newId(), type:'reschedule', at, fromDate, toDate}`. Статус не меняется.
+- **computeTaskStats:** `active = planned + done`; `cancelled` в знаменатель не входит; `percent = active === 0 ? null : (done/active)*100` (без округления в домене; UI округляет).
+- **setHabitDayMode:** меняется только `mode` и `updatedAt`; `completedHabitIds` не трогать. **toggleHabitMark:** добавить/убрать habitId, `updatedAt=at`.
+- **validateBackup:** проверить `format==='life-galaxy-backup'`, `schemaVersion===1`, `exportedAt` строка, `data` — объект с 7 массивами; проверить формы всех сущностей (строки/числа/булевы/null/enum по `types.ts`), уникальность id (и date для habitDays), валидность дат; ссылочную целостность: goal.sphereId ∈ spheres, goal.parentId ∈ goals или null, нет циклов, measurement.goalId ∈ goals, task.goalId ∈ goals или null, note.sphereId/goalId ∈ соответствующих коллекциям или null, habitDay.habitId ∈ habits (неизвестные id в completedHabitIds — ошибка), habitDay.date валиден; вернуть `{ok:false, errors}` со списком читаемых русских ошибок (можно ограничить 20). Лишние поля не запрещать.
+- Все ошибки валидации — человекочитаемые строки на русском.
+
+## UI-потоки
+
+### ui-galaxy (`src/features/galaxy`, `goals`, `measurements`)
+- **Галактика:** SVG/HTML-карта на весь экран (в пределах контента, без горизонтального скролла): 7 стартовых сфер (или сколько есть неудалённых), расположенных созвездиями по кругу вокруг центра «Стратегия» (визуальный референс `references/life-galaxy-*.html`), у каждой свой цвет и отличимый рисунок созвездия (`patternIndex`); звезды внутри созвездия — цели сферы (без фиктивных связей: линии только между родитель-ребёнок или внутри контура созвездия; не рисовать зависимости, которых нет). Центр — общая стратегия.
+- Клик/тап непосредственно по созвездию/сфере, выбор с клавиатуры (кнопки/`aria-label`), список сфер как альтернативная навигация (например, переключатель «Карта / Список» или отдельный список).
+- При выборе сферы — плавный zoom/pan к приближённому созвездию (CSS transform/opacity; при `prefers-reduced-motion` — без анимации), информационный слой поверх/рядом: название, описание, вкладки «Цели / Задачи / Итоги / Заметки»; возврат «← Галактика» сохраняет контекст (позицию/выбранную сферу). Сохранение контекста — в состоянии/URL hash query (`#/galaxy?sphere=...`) — допустимо.
+- CRUD сфер: создать (7 стартовых; новые с уникальными цветом/pattern через `nextSphereDefaults`), переименовать/изменить описание, архивировать/восстановить, **удалить полностью с подтверждением** (диалог с явным предупреждением о связанных данных: цели, измерения, задачи; `deleteSphere`). Архивные сферы не на карте по умолчанию (показывать отдельно/фильтром). После reload всё сохраняется.
+- Вкладка «Цели» внутри сферы: список целей сферы (иерархия по parentId; все горизонты; архивные/завершённые отдельно или фильтром), создание/редактирование/архивирование/удаление (с подтверждением; каскад через `deleteGoal`), выбор родителя (только допустимые по `validateGoal`), поля по `Goal`: название, описание, причина, startState, targetState, metricType (numeric/stages), unit, direction, baseline, target, stages (добавить/удалить/отметить выполненный этап), horizon, startDate, targetDate, status. Показывать ошибки `validateGoal` до сохранения. Дата/горизонт — `<input type="date">`/select.
+- Прогресс цели: `computeGoalProgress`; numeric — процент 0–100%, перевыполнение отдельно (`overachieved` — пометка «цель перевыполнена»), «нет данных» без измерений; stages — доля выполненных этапов. Прогресс результата отделён от задач. Никогда не показывать общий «процент успешности жизни».
+- Измерения: добавить (value, measuredOn, comment), история (таблица: дата, значение+единица, комментарий), исправление записи (редактирование), удаление ошибочной записи с подтверждением; график (простой SVG line chart по истории, или таблица+график; пустое состояние «нет данных»). Валидация `validateMeasurement`.
+- Вкладки «Задачи»/«Итоги»/«Заметки» сферы: отфильтрованные по сфере представления — можно переиспользовать простые списки: задачи сферы (через её цели), итоги сферы (сводка прогресса/задач), заметки, привязанные к сфере/её целям; пустые состояния.
+- Мобильная версия 390×844: без горизонтального скролла, крупные зоны ≥44px.
+- Тесты: UI-проверки — через Playwright (QA). Обязательные `data-testid`/доступные роли: сферы на карте (`data-testid="sphere-<id>"` или aria-label с названием), список сфер, кнопки «Создать сферу», «Архивировать», «Удалить», форма цели, поля формы с label, прогресс (`data-testid="goal-progress"`), измерение, вкладки сферы. В отчёте перечислить селекторы.
+
+### ui-daily (`src/features/today`, `habits`, `notes`, `review`, `settings`)
+- **Сегодня:** выбор даты (`<input type="date">`, кнопки «Сегодня», «←/→ день»), переключатель периода «День / Неделя / Месяц / Квартал» (реальные даты через `getWeekRange`/`getMonthRange`/`getQuarterRange`; диапазоны в домене). Задачи: CRUD (title, description, date, goalId — select целей или «без цели»), быстрый ввод с мобильного; статусы planned/done/cancelled (кнопки/чекбокс «Выполнено», «Отменить», «Вернуть в план»), отменённые визуально отличаются и исключены из знаменателя (`computeTaskStats`: показывать выполнено/активно и процент, либо «нет данных» при 0 активных); перенос на выбранную дату или «на следующий день» (`rescheduleTask`; для выполненной задачи перенос недоступен/ошибка; история старой даты сохраняется в `history`, показывать историю статусов/переносов в карточке/деталях); удаление с подтверждением. Дневной список — `getTasksForDate`.
+- **Привычки / ежедневный минимум:** список привычек редактируемый (создать, переименовать, описание, флаги режимов minimal/standard/intense, архивировать/восстановить, удалить через `deleteHabit` с подтверждением); стартовый список пустой — показывать empty-state с кнопкой «Добавить привычку». На выбранную дату: режим дня (`ensureHabitDay`, `setHabitDayMode`) и отметки (`toggleHabitMark`) только для `applicableHabits(habits, day.mode)`. Смена режима не удаляет отметки (показывать сохранённые отметки/историю по датам — можно список/календарь отметок или счётчик). Записи хранятся по датам.
+- **Заметки:** CRUD, поиск (`searchNotes`, поле поиска), необязательные привязки sphereId/goalId, дата создания/обновления, быстрый ввод (textarea + сохранить), просмотр; HTML в тексте выводится как текст (React default, без dangerouslySetInnerHTML). Удаление с подтверждением.
+- **Итоги:** квартальный обзор (выбор квартала/года или навигация по кварталам): задачи за квартал (`getTasksInRange`, `computeTaskStats`), прогресс целей (`computeGoalProgress` — по всем активным/завершённым целям или по сферам), пустые состояния «нет данных»; без фиктивного общего процента успешности жизни.
+- **Настройки:** экран данных: экспорт бэкапа (скачать JSON: `exportBackup()` → Blob/ссылка; в Capacitor — через нативные плагины/Filesystem/Share, можно предусмотреть функцию сохранения файла с fallback; интеграция с release), импорт (input file/textarea JSON → `importBackup(raw)`; при ошибке показать сообщение, данные прежние; при успехе — подтверждение замены **до** импорта: диалог/чекбокс подтверждения; невалидный JSON не меняет данные), показ текущей версии приложения и `<UpdatePanel />`. Также можно показать размер/количество записей. Удаление всех данных не требуется; очистка — через импорт пустого валидного бэкапа? (не обязательно).
+- `data-testid`/роли: дата-пикер, tabs периодов, форма задачи, кнопки статусов, перенос, привычки (добавление/режим/отметка), заметки (поиск/форма/карточка), итоги, экспорт/импорт (`data-testid="backup-export"`, `backup-import-input`, `backup-import-confirm`), настройки. Перечислить селекторы в отчёте.
+- Мобильная версия 390×844 без горизонтального скролла; 44px; клавиатура.
+
+### release (`android/**`, `capacitor.config.ts`, `.github/workflows/**`, `src/native/**`, `src/features/updates/**`)
+- Capacitor Android-обёртка: `capacitor.config.ts` (appId `ru.lifegalaxy.app`, appName `Life Galaxy`, webDir `dist`), `android/` проект; сборка в GitHub Actions (ubuntu): Node, `npm ci`, `npm run build`, `npx cap sync android`, JDK 17/21, Android SDK (в runner), Gradle `assembleRelease` (или `assembleDebug` для первого прогона, если release-подпись не настроена — но цель release APK). Репозиторий `AlexanderB527/life-galaxy`, remote уже настроен; пуш — только Lead.
+- Подпись: постоянный keystore (владелец даёт свой; если секретов нет — workflow должен давать понятную ошибку/не публиковать неподписанный релиз; до появления секретов можно собирать debug APK как artifact, но обновляемость требует одного и того же ключа). Ожидаемые secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. **Не коммитить keystore.**
+- Workflow `.github/workflows/android-release.yml`: на push тега `v*` (и/или `workflow_dispatch`) собирает APK, создаёт GitHub Release с тегом и прикрепляет `life-galaxy-<version>.apk` (имя можно выбрать; updater должен находить asset по суффиксу `.apk`). Версия приложения — синхронизирована с тегом/`package.json`; показывать версию в приложении (например, из `import.meta.env`/константы). Проверить, что workflow не запускается на каждый push в main (экономия минут).
+- **Обновление (`src/features/updates/UpdatePanel.tsx` + `src/native/updater.ts`):** кнопка «Проверить обновления» в настройках (без автопроверки при запуске). В PWA/браузере: либо сообщение «Обновления доступны в Android-приложении» + при желании ссылка на релизы; в Capacitor (Android): запрос `https://api.github.com/repos/AlexanderB527/life-galaxy/releases/latest` (без токена, public repo), взять `tag_name` и asset `*.apk`; сравнить semver с текущей версией; если новее — скачать APK (нативный плагин через DownloadManager/HTTP в кэш/Downloads) и открыть системный установщик (FileProvider + ACTION_VIEW, REQUEST_INSTALL_PACKAGES permission в манифесте; Android попросит разрешить установку из неизвестного источника/подтвердить). Состояния UI: проверка, «обновлений нет» (текущая версия), «доступно обновление X → Y» + кнопка «Скачать и установить», скачивание/прогресс, ошибка сети/нет релиза/нет APK (сообщение, данные не трогаются). Сеть только к GitHub API/asset; никаких пользовательских данных в запросах. Никаких токенов/секретов в приложении.
+- Нативный код класть в `android/app/src/main/java/...` (или Kotlin) + `src/native/updater.ts` (registerPlugin). В веб-сборке плагин недоступен → `Capacitor.isNativePlatform()` проверка. Не ломать `npm run build`/`npm test` в веб-режиме; updater версии (сравнение semver, разбор ответа API) покрыть Vitest-тестами в `src/features/updates/*.test.ts` (добавление `src/**/*.test.ts` уже покрыто конфигом Vitest).
+- Проверить сборку APK максимум возможно (локально Android SDK нет; сборка в CI). Если нужны правки `package.json` (scripts) или `vite.config.ts` (base/relative asset paths для Capacitor) — сообщение Lead с точным описанием; Lead внесёт. Для Capacitor asset paths: `base: './'` может понадобиться в `vite.config.ts`; обсудить с Lead.
+- Экспорт/импорт на Android: ui-daily вызывает хелпер из `src/native/backupFiles.ts` (если release его сделает) или использует `<a download>` fallback; release координирует с Lead/ui-daily через сообщения. Не блокировать базовый веб-бэкап.
+
+### qa (`tests/e2e/**`, `playwright.config.ts`, `reports/**`)
+- `playwright.config.ts`: проекты `desktop-chrome` (viewport 1440×900) и `mobile-chrome` (390×844, hasTouch, isMobile можно), `channel: 'chrome'` (установленный Chrome; НЕ скачивать браузеры, C: мал), `webServer: { command: 'npm run preview -- --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI }`, `baseURL: 'http://127.0.0.1:4173'`; `use.trace: 'on-first-retry'`; `reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]]`; screenshots в `reports/screenshots/**` (явные вызовы `page.screenshot`). Перед e2e нужен `npm run build`.
+- Сценарии (по `ACCEPTANCE.md` 1–9 + 11): 
+  1. Пустой профиль: 7 сфер на галактике; создать сферу, выбрать тапом/клавиатурой, вернуться, архивировать/удалить с подтверждением; reload — сохранность.
+  2. Цели: годовая числовая (100→80, increase? это снижение) → квартальная/месячная/недельная; валидация цикла/сроков/иерархии (нельзя выбрать родителя-потомка, targetDate ребёнка > родителя и т.п.).
+  3. Прогресс: 100→80 @90 = 50%; 0→100 @25 = 25%; задача done не меняет прогресс; без измерений — «нет данных»/нет NaN; редактирование измерения и история; перевыполнение отдельно.
+  4. Задачи/привычки: создать задачу на дату, выполнить, reload; отменить другую (не в знаменателе); перенести третью (история старой даты); неделя/месяц/квартал на реальных датах; привычка: добавить, выбрать режим, отметки по датам, смена режима не теряет отметки; reload.
+  5. Заметки: создать/отредактировать/найти/привязать к цели; reload; HTML-ввод отображается как текст (нет XSS/исполнения).
+  6. Бэкап: экспорт → импорт на чистом профиле (новый контекст/очищенный IndexedDB) восстанавливает все сущности; невалидный импорт и отмена подтверждения не меняют существующие данные; schemaVersion проверяется (можно unit-тестом core + UI-сообщение).
+  7. PWA/offline: production build + preview; manifest, icon, service worker зарегистрирован; после первой онлайн-загрузки отключить сеть (`context.setOffline(true)`), перезагрузить, создать задачу/заметку, reload — данные на месте; проверить, что offline app shell работает. (Playwright SW+offline: использовать постоянный контекст или дождаться `navigator.serviceWorker.ready`.)
+  8. Desktop+mobile: навигация (все 4 вкладки + настройки), ввод, zoom/back, отсутствие горизонтального overflow (`document.documentElement.scrollWidth <= window.innerWidth + 1`), видимость CTA, клавиатурная навигация (Tab/Enter/Escape), reduced-motion (`page.emulateMedia({ reducedMotion: 'reduce' })` — нет длинных анимаций/элементы доступны), 44px зоны на ключевых кнопках (можно выборочно DOM-проверкой).
+  9. Сеть/приватность: слушать `page.on('request')` на всех сценариях (кроме updater-теста): нет запросов с пользовательскими данными; допустимы только same-origin/локальные и (для update) GitHub API/asset. Проверить, что в репозитории нет секретов/`.jks` (командой/скриптом, не коммитить секреты).
+  10. Updater: unit-тесты release (сравнение версий/парсинг релиза) + e2e недоступен без APK; проверить web-состояние панели обновлений; APK/установка/обновление на реальных устройствах — сценарий для владельца (чек-лист в `reports/android-manual-checklist.md`).
+- Артефакты: `reports/e2e-summary.md` (реальные результаты, версии, дата, команды, ошибки/ограничения), `reports/screenshots/desktop-*.png`, `mobile-*.png`, список тестов. Не выдумывать результаты; упавшие тесты честно фиксировать. Независимость: QA не правит фичи; при падениях сообщает Lead/владельцу зоны с шагами воспроизведения.
+- Скриншоты — со свежей production-сборки (`npm run build && npm run preview`).
+
+## Порядок волн
+1. **Волна 1:** `core` (домен+persistence+тесты) || Lead (scaffold уже в HEAD, PWA/интеграция, проверка сборки) || `qa` (каркас Playwright, тест-план, может начать селекторы после появления UI) || `release` (Capacitor/CI/updater каркас, Android-сборка; может стартовать параллельно, не блокируя UI).
+2. **Волна 2:** `ui-galaxy` и `ui-daily` после мержа `core` (используют `src/domain` и `useData`). `release` продолжает Android/updater; `qa` пишет e2e.
+3. **Волна 3:** QA-прогон, фиксы, скриншоты, review packet, README/AGENTS, пуш в GitHub, релиз APK, физическая проверка владельцем.
