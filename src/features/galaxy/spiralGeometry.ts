@@ -237,6 +237,7 @@ export interface ConstellationSystem {
 
 export const ROOT_LABEL_Y = -20;
 export const EMPTY_HINT = 'Поставить цель';
+export const EMPTY_HINT_Y = 72;
 
 export function truncateGoalLabel(title: string, limit = 20): string {
   const trimmed = title.trim() || 'Без названия';
@@ -354,7 +355,7 @@ export function buildConstellationSystem(goals: Goal[], sphereName: string): Con
   if (goals.length === 0) {
     minX = Math.min(minX, -40);
     maxX = Math.max(maxX, 40);
-    maxY = Math.max(maxY, 52);
+    maxY = Math.max(maxY, EMPTY_HINT_Y + 8);
   }
   for (const node of nodes) {
     minX = Math.min(minX, node.x - 12);

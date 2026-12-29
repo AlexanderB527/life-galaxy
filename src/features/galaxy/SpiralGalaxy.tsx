@@ -1,8 +1,9 @@
-import type { CSSProperties } from 'react';
+import { useState } from 'react';
 import type { Goal, Sphere } from '../../domain';
 import {
   CONSTELLATION_BASE_SCALE,
   EMPTY_HINT,
+  EMPTY_HINT_Y,
   ROOT_LABEL_Y,
   SPIRAL_CENTER,
   SPIRAL_VIEWBOX,
@@ -12,6 +13,7 @@ import {
   spiralArmPath,
   spiralNodePlacement,
 } from './spiralGeometry';
+import { NodeGoalDialog, nextHorizonAfter } from './NodeGoalDialog';
 
 interface SpiralGalaxyProps {
   spheres: Sphere[];
@@ -45,6 +47,7 @@ function createBackgroundStars(): BackgroundStar[] {
 
 const BACKGROUND_STARS = createBackgroundStars();
 const ORBIT_RADII = [120, 190, 260];
+const BUTTON_OFFSET_PX = 34;
 
 function truncateName(name: string, limit = 24): string {
   const trimmed = name.trim();
@@ -52,33 +55,8 @@ function truncateName(name: string, limit = 24): string {
   return `${trimmed.slice(0, limit - 1).trimEnd()}…`;
 }
 
-function Callout({
-  sphere,
-  selected,
-  onSelect,
-}: {
-  sphere: Sphere;
-  selected: boolean;
-  onSelect: (sphereId: string) => void;
-}) {
-  const description = sphere.description.trim();
-  return (
-    <button
-      type="button"
-      className={`sphere-callout${selected ? ' is-selected' : ''}`}
-      data-testid="sphere-callout"
-      data-sphere-id={sphere.id}
-      aria-label={`Описание сферы: ${sphere.name}`}
-      aria-pressed={selected}
-      style={{ '--sphere-callout-color': sphere.color } as CSSProperties}
-      onClick={() => onSelect(sphere.id)}
-    >
-      <span className="sphere-callout-inner" data-testid="wheel-callout">
-        <span className="sphere-callout-name">{sphere.name}</span>
-        <span className="sphere-callout-desc">{description || 'Описание не задано'}</span>
-      </span>
-    </button>
-  );
+function clampPercent(rawPercent: number, offsetPx: number): string {
+  return `clamp(calc(24px - ${offsetPx.toFixed(1)}px), ${rawPercent.toFixed(3)}%, calc(100% - 24px - ${offsetPx.toFixed(1)}px))`;
 }
 
 export function SpiralGalaxy({
@@ -89,6 +67,8 @@ export function SpiralGalaxy({
   onSelectSphere,
   onSelectGoal,
 }: SpiralGalaxyProps) {
+  const [nodeDialog, setNodeDialog] = useState<{ parent: Goal | null } | null>(null);
+
   const total = spheres.length;
   const placements = spheres.map((sphere, index) => ({
     sphere,
@@ -121,6 +101,18 @@ export function SpiralGalaxy({
       });
     }
   }
+
+  function overlayPosition(worldX: number, worldY: number, dx: number, dy: number) {
+    const rawX = ((zoom.tx + zoom.scale * worldX) / SPIRAL_VIEWBOX.width) * 100;
+    const rawY = ((zoom.ty + zoom.scale * worldY) / SPIRAL_VIEWBOX.height) * 100;
+    return {
+      left: clampPercent(rawX, dx),
+      top: clampPercent(rawY, dy),
+      transform: `translate(-50%, -50%) translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`,
+    };
+  }
+
+  const showSystemActions = Boolean(selectedSphere && selectedPlacement && system);
 
   return (
     <>
@@ -254,6 +246,7 @@ export function SpiralGalaxy({
                 const selected = sphere.id === selectedSphereId;
                 const pattern = patternFor(sphere.patternIndex);
                 const description = sphere.description.trim();
+                const patternRotation = `rotate(${(placement.angleDeg + 90).toFixed(2)})`;
                 return (
                   <g
                     key={sphere.id}
@@ -266,6 +259,7 @@ export function SpiralGalaxy({
                     role="button"
                     tabIndex={0}
                     aria-label={`Сфера: ${sphere.name}`}
+                    aria-description={description || sphere.name}
                     aria-pressed={selected}
                     transform={`translate(${placement.xStr} ${placement.yStr})`}
                     onClick={() => onSelectSphere(sphere.id)}
@@ -293,40 +287,76 @@ export function SpiralGalaxy({
                       strokeWidth={selected ? 1.8 : 1.1}
                       strokeDasharray={selected ? undefined : '3 5'}
                     />
-                    <circle
-                      className="constellation-disk"
-                      r="34"
-                      fill="#0a1226"
-                      fillOpacity="0.82"
-                      stroke={sphere.color}
-                      strokeOpacity="0.38"
-                      strokeWidth="1"
-                    />
-                    <g
-                      data-testid="constellation-pattern"
-                      data-pattern-index={sphere.patternIndex}
-                      transform={`rotate(${(placement.angleDeg + 90).toFixed(2)}) scale(${CONSTELLATION_BASE_SCALE})`}
-                    >
-                      <path
-                        className="constellation-path"
-                        d={pattern.path}
-                        fill="none"
-                        stroke={sphere.color}
-                        strokeOpacity="0.95"
-                        strokeWidth="1.15"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      {pattern.stars.map((star, starIndex) => (
+                    {selected ? (
+                      <g
+                        className="constellation-backdrop"
+                        data-testid="constellation-backdrop"
+                        aria-hidden="true"
+                        opacity="0.28"
+                        transform={`${patternRotation} scale(1.9)`}
+                      >
+                        <g
+                          data-testid="constellation-pattern"
+                          data-pattern-index={sphere.patternIndex}
+                        >
+                          <path
+                            className="constellation-path"
+                            d={pattern.path}
+                            fill="none"
+                            stroke={sphere.color}
+                            strokeWidth="1.1"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          {pattern.stars.map((star, starIndex) => (
+                            <circle
+                              key={starIndex}
+                              cx={star.x}
+                              cy={star.y}
+                              r={star.r}
+                              fill={sphere.color}
+                            />
+                          ))}
+                        </g>
+                      </g>
+                    ) : (
+                      <>
                         <circle
-                          key={starIndex}
-                          cx={star.x}
-                          cy={star.y}
-                          r={star.r}
-                          fill={sphere.color}
+                          className="constellation-disk"
+                          r="34"
+                          fill="#0a1226"
+                          fillOpacity="0.82"
+                          stroke={sphere.color}
+                          strokeOpacity="0.38"
+                          strokeWidth="1"
                         />
-                      ))}
-                    </g>
+                        <g
+                          data-testid="constellation-pattern"
+                          data-pattern-index={sphere.patternIndex}
+                          transform={`${patternRotation} scale(${CONSTELLATION_BASE_SCALE})`}
+                        >
+                          <path
+                            className="constellation-path"
+                            d={pattern.path}
+                            fill="none"
+                            stroke={sphere.color}
+                            strokeOpacity="0.95"
+                            strokeWidth="1.15"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          {pattern.stars.map((star, starIndex) => (
+                            <circle
+                              key={starIndex}
+                              cx={star.x}
+                              cy={star.y}
+                              r={star.r}
+                              fill={sphere.color}
+                            />
+                          ))}
+                        </g>
+                      </>
+                    )}
                     <text
                       className="constellation-label"
                       data-testid="constellation-label"
@@ -375,7 +405,7 @@ export function SpiralGalaxy({
                       className="spiral-hint"
                       data-testid="constellation-empty-hint"
                       x={selectedPlacement.x}
-                      y={selectedPlacement.y + 46}
+                      y={selectedPlacement.y + EMPTY_HINT_Y}
                       textAnchor="middle"
                     >
                       {EMPTY_HINT}
@@ -486,19 +516,67 @@ export function SpiralGalaxy({
               )}
             </g>
           </svg>
+
+          {showSystemActions && selectedPlacement && system && (
+            <div className="spiral-node-actions" aria-label="Действия с целями созвездия">
+              <button
+                type="button"
+                className="node-add-btn node-add-btn--root"
+                data-testid="root-add-goal"
+                aria-label="Создать цель"
+                title="Создать цель"
+                style={overlayPosition(
+                  selectedPlacement.x,
+                  selectedPlacement.y,
+                  BUTTON_OFFSET_PX,
+                  0,
+                )}
+                onClick={() => setNodeDialog({ parent: null })}
+              >
+                +
+              </button>
+              {system.nodes.map((node) => {
+                if (nextHorizonAfter(node.goal.horizon) === null) return null;
+                const length = Math.hypot(node.x, node.y) || 1;
+                const ux = node.x / length;
+                const uy = node.y / length;
+                // Offset along the clockwise tangent: next to the star, clear of its radial label.
+                const dx = -uy * BUTTON_OFFSET_PX;
+                const dy = ux * BUTTON_OFFSET_PX;
+                return (
+                  <button
+                    key={node.goal.id}
+                    type="button"
+                    className="node-add-btn"
+                    data-testid="goal-add-subgoal"
+                    data-goal-id={node.goal.id}
+                    aria-label={`Создать подцель: ${node.goal.title}`}
+                    title={`Создать подцель: ${node.goal.title}`}
+                    style={overlayPosition(
+                      selectedPlacement.x + node.x,
+                      selectedPlacement.y + node.y,
+                      dx,
+                      dy,
+                    )}
+                    onClick={() => setNodeDialog({ parent: node.goal })}
+                  >
+                    +
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="galaxy-legend" aria-label="Описания сфер">
-        {spheres.map((sphere) => (
-          <Callout
-            key={sphere.id}
-            sphere={sphere}
-            selected={sphere.id === selectedSphereId}
-            onSelect={onSelectSphere}
-          />
-        ))}
-      </div>
+      {nodeDialog && selectedSphere && (
+        <NodeGoalDialog
+          sphere={selectedSphere}
+          parent={nodeDialog.parent}
+          onClose={() => setNodeDialog(null)}
+          onSaved={(goal) => onSelectGoal(goal.id)}
+        />
+      )}
     </>
   );
 }
