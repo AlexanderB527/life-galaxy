@@ -1,13 +1,200 @@
+import { useState } from 'react';
+import { useData } from '../../app/store';
+import {
+  HORIZON_LABELS,
+  computeGoalProgress,
+  getQuarterNumber,
+  getQuarterRange,
+  getTasksInRange,
+  parseDateKey,
+  toDateKey,
+  type GoalProgress,
+} from '../../domain';
+import { TaskStatsView } from '../today/TaskStatsView';
+import '../today/daily-ui.css';
+
+type QuarterNumber = 1 | 2 | 3 | 4;
+
+const QUARTERS: QuarterNumber[] = [1, 2, 3, 4];
+
+function quarterAnchor(year: number, quarter: QuarterNumber): string {
+  const month = String((quarter - 1) * 3 + 1).padStart(2, '0');
+  return `${String(year).padStart(4, '0')}-${month}-15`;
+}
+
+function formatProgress(progress: GoalProgress | null): string {
+  if (!progress || !Number.isFinite(progress.percent)) return 'нет данных';
+  return `${Math.round(progress.percent)}%`;
+}
+
 export function ReviewPage() {
+  const { data } = useData();
+  const today = toDateKey();
+  const [year, setYear] = useState<number>(() => parseDateKey(today).getFullYear());
+  const [quarter, setQuarter] = useState<QuarterNumber>(() => getQuarterNumber(today));
+
+  if (!data) return null;
+
+  const anchor = quarterAnchor(year, quarter);
+  const range = getQuarterRange(anchor);
+  const tasks = getTasksInRange(data.tasks, range);
+  const sortedTasks = [...tasks].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+  const sphereNames = new Map(data.spheres.map((sphere) => [sphere.id, sphere.name]));
+  const goals = data.goals.filter((goal) => goal.status !== 'archived');
+  const currentYear = parseDateKey(today).getFullYear();
+  const years = new Set<number>();
+  for (let offset = -5; offset <= 5; offset += 1) years.add(currentYear + offset);
+  years.add(year);
+  for (const task of data.tasks) {
+    const taskYear = Number(task.date.slice(0, 4));
+    if (Number.isFinite(taskYear)) years.add(taskYear);
+  }
+  for (const goal of data.goals) {
+    if (goal.targetDate) {
+      const goalYear = Number(goal.targetDate.slice(0, 4));
+      if (Number.isFinite(goalYear)) years.add(goalYear);
+    }
+  }
+  const yearOptions = [...years].sort((a, b) => a - b);
+
+  function shiftQuarter(delta: number) {
+    let nextQuarter = quarter + delta;
+    let nextYear = year;
+    if (nextQuarter < 1) {
+      nextQuarter = 4;
+      nextYear -= 1;
+    } else if (nextQuarter > 4) {
+      nextQuarter = 1;
+      nextYear += 1;
+    }
+    setQuarter(nextQuarter as QuarterNumber);
+    setYear(nextYear);
+  }
+
   return (
-    <section className="lg-page" aria-labelledby="review-title">
+    <section className="lg-page daily-ui" aria-labelledby="review-title">
       <div className="lg-page-head">
         <div>
           <h1 id="review-title">Итоги</h1>
           <p className="lg-page-subtitle">Квартальный обзор задач и прогресса целей</p>
         </div>
       </div>
-      <div className="lg-empty">Раздел «Итоги» в разработке.</div>
+
+      <div className="lg-card daily-stack">
+        <div className="daily-date-controls">
+          <button
+            type="button"
+            className="lg-btn"
+            aria-label="Предыдущий квартал"
+            onClick={() => shiftQuarter(-1)}
+          >
+            ←
+          </button>
+          <div className="lg-field">
+            <label htmlFor="review-year">Год</label>
+            <select
+              id="review-year"
+              className="lg-select"
+              value={year}
+              onChange={(event) => setYear(Number(event.target.value))}
+            >
+              {yearOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="lg-field">
+            <label htmlFor="review-quarter">Квартал</label>
+            <select
+              id="review-quarter"
+              className="lg-select"
+              value={quarter}
+              onChange={(event) => setQuarter(Number(event.target.value) as QuarterNumber)}
+            >
+              {QUARTERS.map((option) => (
+                <option key={option} value={option}>
+                  {option} квартал
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="lg-btn"
+            aria-label="Следующий квартал"
+            onClick={() => shiftQuarter(1)}
+          >
+            →
+          </button>
+        </div>
+        <p className="daily-period-range">
+          {quarter} квартал {year}: {range.start} — {range.end}
+        </p>
+      </div>
+
+      <section className="lg-card daily-section" data-testid="review-tasks" aria-labelledby="review-tasks-title">
+        <h2 id="review-tasks-title">Задачи за квартал</h2>
+        <TaskStatsView tasks={tasks} />
+        {sortedTasks.length === 0 ? (
+          <div className="lg-empty">Задач за выбранный квартал нет — нет данных.</div>
+        ) : (
+          <ul className="daily-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {sortedTasks.map((task) => (
+              <li key={task.id} className="lg-card-soft daily-stack" style={{ gap: 4 }}>
+                <strong className="daily-break">{task.title}</strong>
+                <span className="lg-muted lg-small">
+                  {task.date} ·{' '}
+                  {task.status === 'done'
+                    ? 'Выполнено'
+                    : task.status === 'cancelled'
+                      ? 'Отменено'
+                      : 'В плане'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="lg-card daily-section" data-testid="review-goals" aria-labelledby="review-goals-title">
+        <h2 id="review-goals-title">Прогресс целей</h2>
+        {goals.length === 0 ? (
+          <div className="lg-empty">Целей пока нет — нет данных.</div>
+        ) : (
+          <ul className="daily-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {goals.map((goal) => {
+              const progress = computeGoalProgress(goal, data.measurements);
+              const sphereName = sphereNames.get(goal.sphereId);
+              return (
+                <li
+                  key={goal.id}
+                  className="lg-card-soft daily-stack"
+                  style={{ gap: 6 }}
+                  data-testid="goal-item"
+                  data-goal-id={goal.id}
+                >
+                  <div className="daily-goal-row">
+                    <strong className="daily-goal-title">{goal.title}</strong>
+                    <span className="daily-progress" data-testid="goal-progress">
+                      {formatProgress(progress)}
+                    </span>
+                  </div>
+                  <div className="daily-meta">
+                    {sphereName ? <span>Сфера: {sphereName}</span> : null}
+                    <span>Горизонт: {HORIZON_LABELS[goal.horizon]}</span>
+                    {progress?.overachieved ? <span>цель перевыполнена</span> : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </section>
   );
 }
