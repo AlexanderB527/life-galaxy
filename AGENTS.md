@@ -1,12 +1,56 @@
-# Lead handoff
+# AGENTS.md — правила работы в проекте Life Galaxy
 
-Read PRODUCT_SPEC.md, REQUIREMENTS.md, ACCEPTANCE.md, DECISIONS.md and references/INDEX.md.
-Start with technical analysis and a proposed task tree: dependencies, roles, file ownership,
-acceptance tests and estimated scope. Use the existing OpenCode team/ensemble plugin, not
-another orchestrator. Form only the necessary subagents AFTER the task tree is agreed.
-Do not start implementation, create new paid requests outside the authorized scope, or
-change provider/model/permissions without owner approval. Do not invent missing decisions.
-For implementation, use OpenCode Go deepseek-v4.1-flash, variant high; no fallback.
-Report progress, blockers and evidence in the native team console. Deliver a review packet
-with changed files, test commands/results, known limitations and artifact paths.
-ChatGPT performs independent acceptance; agent completion is not final acceptance.
+## Назначение
+Локальная персональная Life OS: галактика сфер/целей, план дня и задачи, привычки, заметки, квартальные итоги. Веб-PWA (React + TypeScript + Vite + IndexedDB) и Android APK (Capacitor). Данные пользователя — только локально.
+
+## Источники истины (читать до изменений)
+1. `PRODUCT_SPEC.md` — продукт, UX, границы.
+2. `REQUIREMENTS.md` — функциональные и инженерные требования (P0/P1).
+3. `DECISIONS.md` — утверждённые решения, включая изменения v1.1 (GitHub, APK, ручной updater).
+4. `ACCEPTANCE.md` — критерии приёмки 1–11.
+5. `docs/CONTRACTS.md` — контракты слоёв, зоны владения, API домена/persistence, e2e-селекторы.
+6. `tests/e2e/SELECTORS.md` — селекторы и поведение UI, ожидаемые e2e-тестами.
+7. `references/` — визуальный референс; `D:\Living-Forest` — только чтение, не изменять и не интегрировать в MVP.
+
+## Архитектурные правила
+- Разделять слои: `src/domain` (чистая логика без React/IndexedDB), `src/persistence` (IndexedDB/idb, миграции, бэкап), `src/app` (оболочка, store, роутер), `src/features/**` (UI), `src/native` + `android/**` (Capacitor).
+- Не смешивать прогресс результата цели (`computeGoalProgress`) и выполнение задач (`computeTaskStats`); не показывать фиктивный общий «процент успешности жизни».
+- Числовые расчёты устойчивы к отсутствию данных, делению на ноль, NaN/Infinity: без данных — `null` и текст «нет данных».
+- Даты — локальные календарные `YYYY-MM-DD`; неделя пн–вс; квартал календарный. Использовать функции `src/domain/dates.ts`.
+- IndexedDB-схема версионируема; импорт бэкапа валидируется полностью до записи и выполняется атомарно (ошибка/отмена не меняют данные).
+- UI-тексты на русском. Пользовательский текст (включая HTML в заметках) выводится как текст; `dangerouslySetInnerHTML` запрещён.
+- Доступность: зоны нажатия ≥ 44 CSS px, видимый `:focus-visible`, работа с клавиатуры, `prefers-reduced-motion`, отсутствие горизонтального скролла на 390×844 и 1440×900.
+- Никаких сетевых запросов, кроме GitHub Releases API и скачивания APK в `src/features/updates/**`/`src/native/**`; данные пользователя, токены и секреты в сеть не отправлять.
+
+## Безопасность и приватность
+- Не коммитить секреты, keystore (`*.jks`, `*.keystore`), пароли, реальные личные данные, рабочие материалы и приватные заметки. Release-keystore хранится вне репозитория у владельца; в CI передаётся через GitHub Actions Secrets.
+- Публикация разрешена только в личный репозиторий владельца `AlexanderB527/life-galaxy` (v1.1). Другие публикации/деплои/облака — запрещены.
+- Тестовые данные — только синтетические. Не менять системные настройки и не выполнять действия с физическими Android-устройствами без согласия владельца.
+- При изменении зависимостей/конфигов проверять, что в сборку и репозиторий не попадают токены и ключи.
+
+## Рабочий процесс
+- Работать в существующей структуре и соглашениях; минимально достаточные изменения без преждевременных абстракций.
+- После изменений запускать релевантные проверки: `npm run typecheck`, `npm test`, при необходимости `npm run build` и `npx playwright test` (см. `README.md`). Для UI-изменений — e2e desktop+mobile и проверка отсутствия overflow.
+- Не выдавать попытку за факт: в отчётах указывать только реально выполненные команды и результаты; непроверенное (например, физическая установка APK без устройства) явно помечать как непроверенное.
+- Независимая приёмка — за владельцем/ChatGPT по фактическому diff и запуску проверок; статус сессии или агента не является приёмкой.
+- Секреты и пароли не выводить в логи, чаты и коммиты.
+
+## Команды
+```bash
+npm ci
+npm run dev
+npm run build
+npm run preview
+npm run typecheck
+npm test
+npm run test:e2e
+```
+
+## Релиз APK (v1.1)
+1. Обновить `version` в `package.json`.
+2. Закоммитить, поставить тег `v<version>`, запушить тег.
+3. GitHub Actions собирает и подписывает APK, публикует GitHub Release с `life-galaxy-<version>.apk`.
+4. Проверить обновление из приложения: Настройки → «Проверить обновления» (только вручную, без автопроверки при запуске).
+
+## Исходные ограничения заказчика
+Подготовка и запуск — только с явного подтверждения владельца; модель выполнения — `opencode-go/deepseek-v4.1-flash`, variant high, без fallback; расширение объёма — после согласования; не менять `D:\Living-Forest`. Изменения v1.1 (публикация в GitHub, APK, updater) согласованы владельцем 2026-12-29 и зафиксированы в `DECISIONS.md`.
