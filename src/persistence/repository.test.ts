@@ -171,11 +171,11 @@ async function createEmptyRepo(): Promise<Awaited<ReturnType<typeof createReposi
 }
 
 describe('repository schema and seeding', () => {
-  it('creates v1 stores and seeds the 8 default spheres once', async () => {
+  it('creates v1 stores and seeds the 6 default spheres once', async () => {
     const dbName = uniqueDbName();
     const repo = await createRepository({ dbName });
     const snapshot = await repo.loadAll();
-    expect(snapshot.spheres).toHaveLength(8);
+    expect(snapshot.spheres).toHaveLength(6);
     expect(snapshot.spheres).toHaveLength(DEFAULT_SPHERE_PRESETS.length);
     expect(snapshot.goals).toEqual([]);
     expect(snapshot.measurements).toEqual([]);
@@ -183,7 +183,7 @@ describe('repository schema and seeding', () => {
     expect(snapshot.habits).toEqual([]);
     expect(snapshot.habitDays).toEqual([]);
     expect(snapshot.notes).toEqual([]);
-    expect(new Set(snapshot.spheres.map((sphere) => sphere.id)).size).toBe(8);
+    expect(new Set(snapshot.spheres.map((sphere) => sphere.id)).size).toBe(6);
 
     for (const preset of DEFAULT_SPHERE_PRESETS) {
       const sphere = snapshot.spheres.find((item) => item.name === preset.name);
@@ -210,12 +210,12 @@ describe('repository schema and seeding', () => {
       expect(raw.objectStoreNames.contains(store)).toBe(true);
     }
     expect(await raw.get('meta', 'seeded')).toBe(true);
-    expect(await raw.get('meta', 'schemaVersion')).toBe(2);
+    expect(await raw.get('meta', 'schemaVersion')).toBe(3);
     raw.close();
 
     const reopened = await createRepository({ dbName });
     const snapshot2 = await reopened.loadAll();
-    expect(snapshot2.spheres).toHaveLength(8);
+    expect(snapshot2.spheres).toHaveLength(6);
     expect(new Set(snapshot2.spheres.map((sphere) => sphere.id))).toEqual(
       new Set(snapshot.spheres.map((sphere) => sphere.id)),
     );
@@ -236,7 +236,7 @@ describe('repository schema and seeding', () => {
 
   it('uses life-galaxy as the default database name', async () => {
     const repo = await createRepository();
-    expect((await repo.loadAll()).spheres).toHaveLength(8);
+    expect((await repo.loadAll()).spheres).toHaveLength(6);
     const raw = await openDB('life-galaxy');
     expect(raw.name).toBe('life-galaxy');
     raw.close();
@@ -324,7 +324,7 @@ describe('repository backup', () => {
     const exported = await source.exportBackup();
 
     const destination = await createRepository({ dbName: uniqueDbName() });
-    expect((await destination.loadAll()).spheres).toHaveLength(8);
+    expect((await destination.loadAll()).spheres).toHaveLength(6);
 
     const restored = await destination.importBackup(clone(exported));
     expect(restored).toEqual(data);

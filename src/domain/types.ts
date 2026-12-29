@@ -184,15 +184,14 @@ export const SCHEMA_VERSION = 1 as const;
 
 export const SPHERE_COLORS = [
   '#1FAF5B',
-  '#6A2C91',
   '#F51B23',
   '#8FD94F',
-  '#35B6F2',
   '#CBC3A4',
   '#B0127A',
   '#F2E735',
 ] as const;
 
+/** Number of constellation pattern designs (0..7) stays 8 even with 6 default spheres. */
 export const SPHERE_PATTERNS_COUNT = 8;
 
 export interface SpherePreset {
@@ -202,7 +201,7 @@ export interface SpherePreset {
   patternIndex: number;
 }
 
-/** Eight editable starting spheres of an empty profile, clockwise from the top. */
+/** Six editable starting spheres of an empty profile (v1.5), in palette/spiral order. */
 export const DEFAULT_SPHERE_PRESETS: SpherePreset[] = [
   {
     name: 'Здоровье',
@@ -211,14 +210,8 @@ export const DEFAULT_SPHERE_PRESETS: SpherePreset[] = [
     patternIndex: 0,
   },
   {
-    name: 'Финансы',
-    description: 'Доходы, расходы, активы, пассивы и т.д.',
-    color: '#6A2C91',
-    patternIndex: 1,
-  },
-  {
-    name: 'Карьера',
-    description: 'Навыки, место работы, карьерный рост',
+    name: 'Карьера и финансы',
+    description: 'Навыки, место работы, карьерный рост, доходы, расходы, активы, пассивы',
     color: '#F51B23',
     patternIndex: 2,
   },
@@ -227,12 +220,6 @@ export const DEFAULT_SPHERE_PRESETS: SpherePreset[] = [
     description: 'Личностное развитие, реализация потенциала',
     color: '#8FD94F',
     patternIndex: 3,
-  },
-  {
-    name: 'Духовность',
-    description: 'Душевное состояние, эмоции и пр.',
-    color: '#35B6F2',
-    patternIndex: 4,
   },
   {
     name: 'Отдых',

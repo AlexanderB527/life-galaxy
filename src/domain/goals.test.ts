@@ -352,37 +352,45 @@ describe('progress', () => {
   });
 });
 
-describe('default Life Wheel spheres v1.3', () => {
-  it('exports 8 presets with names, descriptions, colors and pattern indexes', () => {
-    expect(DEFAULT_SPHERE_PRESETS).toHaveLength(8);
+describe('default spiral galaxy spheres v1.5', () => {
+  it('exports 6 presets with names, descriptions, colors and preserved pattern indexes', () => {
+    expect(DEFAULT_SPHERE_PRESETS).toHaveLength(6);
     expect(SPHERE_PATTERNS_COUNT).toBe(8);
-    expect(SPHERE_COLORS).toHaveLength(8);
+    expect(SPHERE_COLORS).toHaveLength(6);
     expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.name)).toEqual([
       'Здоровье',
-      'Финансы',
-      'Карьера',
+      'Карьера и финансы',
       'Личностный рост',
-      'Духовность',
       'Отдых',
       'Отношения',
       'Семья',
     ]);
     expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.color)).toEqual([...SPHERE_COLORS]);
+    expect([...SPHERE_COLORS]).toEqual([
+      '#1FAF5B',
+      '#F51B23',
+      '#8FD94F',
+      '#CBC3A4',
+      '#B0127A',
+      '#F2E735',
+    ]);
     expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.patternIndex)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7,
+      0, 2, 3, 5, 6, 7,
     ]);
     expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.description)).toEqual([
       'Энергия, самочувствие, оздоровление',
-      'Доходы, расходы, активы, пассивы и т.д.',
-      'Навыки, место работы, карьерный рост',
+      'Навыки, место работы, карьерный рост, доходы, расходы, активы, пассивы',
       'Личностное развитие, реализация потенциала',
-      'Душевное состояние, эмоции и пр.',
       'Хобби, путешествия, чтение книг, развлечения, сон',
       'Отношения с партнёром',
       'Дети, родители, родственники, близкие друзья',
     ]);
+    expect(DEFAULT_SPHERE_PRESETS.some((preset) => preset.name === 'Духовность')).toBe(false);
+    expect(DEFAULT_SPHERE_PRESETS.some((preset) => preset.name === 'Финансы')).toBe(false);
     for (const preset of DEFAULT_SPHERE_PRESETS) {
       expect(preset.description.trim().length).toBeGreaterThan(0);
+      expect(preset.patternIndex).toBeGreaterThanOrEqual(0);
+      expect(preset.patternIndex).toBeLessThan(SPHERE_PATTERNS_COUNT);
     }
   });
 });
