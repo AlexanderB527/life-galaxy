@@ -15,6 +15,7 @@ import type {
   ID,
 } from '../domain/types';
 import { createRepository, type Repository } from '../persistence/repository';
+import { subscribeToDataChanges } from '../persistence/tabSync';
 
 export interface StoreValue {
   data: DataSnapshot | null;
@@ -74,6 +75,27 @@ export function DataProvider({
       cancelled = true;
     };
   }, [repository]);
+
+  // Same-browser tab sync only: another tab mutating IndexedDB pings us to reload the snapshot.
+  useEffect(() => {
+    if (!repo) return;
+    let disposed = false;
+    const unsubscribe = subscribeToDataChanges(() => {
+      if (disposed) return;
+      repo
+        .loadAll()
+        .then((snapshot) => {
+          if (!disposed) setData(snapshot);
+        })
+        .catch(() => {
+          // Background refresh failed; keep the current snapshot.
+        });
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [repo]);
 
   const mutate = useCallback(
     async (action: (target: Repository) => Promise<void>) => {

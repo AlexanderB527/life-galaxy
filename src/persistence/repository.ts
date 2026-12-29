@@ -20,6 +20,7 @@ import type {
   Note,
   Task,
 } from '../domain/types';
+import { createTabSyncSender } from './tabSync';
 
 export interface RepositoryOptions {
   /** Override IndexedDB database name (tests). */
@@ -263,15 +264,38 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
     },
   });
   await ensureSeeded(db);
+  const tabSync = createTabSyncSender();
   return {
     loadAll: () => loadAll(db),
-    put: (collection, item) => put(db, collection, item),
-    putMany: (collection, items) => putMany(db, collection, items),
-    remove: (collection, id) => remove(db, collection, id),
+    put: async (collection, item) => {
+      await put(db, collection, item);
+      tabSync.notify();
+    },
+    putMany: async (collection, items) => {
+      await putMany(db, collection, items);
+      tabSync.notify();
+    },
+    remove: async (collection, id) => {
+      await remove(db, collection, id);
+      tabSync.notify();
+    },
     exportBackup: () => exportBackup(db),
-    importBackup: (raw) => importBackup(db, raw),
-    deleteGoalCascade: (goalId) => deleteGoalCascade(db, goalId),
-    deleteSphereCascade: (sphereId) => deleteSphereCascade(db, sphereId),
-    deleteHabitCascade: (habitId) => deleteHabitCascade(db, habitId),
+    importBackup: async (raw) => {
+      const snapshot = await importBackup(db, raw);
+      tabSync.notify();
+      return snapshot;
+    },
+    deleteGoalCascade: async (goalId) => {
+      await deleteGoalCascade(db, goalId);
+      tabSync.notify();
+    },
+    deleteSphereCascade: async (sphereId) => {
+      await deleteSphereCascade(db, sphereId);
+      tabSync.notify();
+    },
+    deleteHabitCascade: async (habitId) => {
+      await deleteHabitCascade(db, habitId);
+      tabSync.notify();
+    },
   };
 }
