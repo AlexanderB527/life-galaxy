@@ -5,6 +5,7 @@
 ## 1. Что сдано
 
 - Репозиторий: https://github.com/AlexanderB527/life-galaxy (публичный, ветка `main`).
+- Веб-портал (браузер, GitHub Pages): https://alexanderb527.github.io/life-galaxy/ — данные локально в браузере, синхронизации между устройствами нет; v1.2 отчёт `reports/web-portal.md`.
 - Релизы: https://github.com/AlexanderB527/life-galaxy/releases
   - `v0.1.0` — первый подписанный APK `life-galaxy-0.1.0.apk`.
   - `v0.1.1` — второй подписанный APK (тот же код, поднята версия) для проверки обновления из приложения `0.1.0 → 0.1.1`.

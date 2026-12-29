@@ -4,9 +4,18 @@
 Статус: **PASS (локальная верификация)** — веб-портал (root + GitHub Pages subpath `/life-galaxy/`),
 deep links, история браузера, синхронизация вкладок одного браузера, блок «Веб-портал в браузере»
 и полный регресс desktop 1440×900 + mobile 390×844 прошли на production-сборке.
-Онлайн-деплой на `https://alexanderb527.github.io/life-galaxy/` из QA-сессии **не проверялся**
-(нужен push в main/запуск workflow; проверен только локальный subpath-билд и статически `pages.yml`).
+Онлайн-деплой из QA-сессии не выполнялся; **позже Lead задеплоил и проверил публичный URL** (см. раздел
+«Проверка живого GitHub Pages» ниже): workflow run `52579903663` — success, `https://alexanderb527.github.io/life-galaxy/`
+отдаёт приложение (HTTP 200, ассеты/манифест/SW под `/life-galaxy/`, живой скриншот `reports/screenshots/desktop-portal-live-pages.png`).
 Android APK/физические устройства — вне этого прогона (см. `reports/android-manual-checklist.md`).
+
+## Проверка живого GitHub Pages (Lead, 2026-12-29 ~21:05 MSK)
+
+- Workflow `Deploy Web Portal (GitHub Pages)` на коммите `6948777`: **success** (jobs Build PWA for /life-galaxy/ + Deploy to GitHub Pages).
+- `GET https://alexanderb527.github.io/life-galaxy/` → **200**, ссылки на `/life-galaxy/assets/index-gsLcp_de.js` (200), `/life-galaxy/assets/index-DojnRXqc.css` (200), `/life-galaxy/icon.svg` (200), `/life-galaxy/manifest.webmanifest` (200).
+- Manifest: `start_url=/life-galaxy/`, `scope=/life-galaxy/`, `display=standalone`, 3 иконки с путями `/life-galaxy/pwa-*.png`.
+- `sw.js` (200) содержит scope/precache под `/life-galaxy/`.
+- Headless Chrome (Playwright CLI) открыл живой URL, отрендерил «Галактику» с 7 сферами; скриншот сохранён в `reports/screenshots/desktop-portal-live-pages.png`.
 
 ## Окружение
 
