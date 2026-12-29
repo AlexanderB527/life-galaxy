@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { useData } from '../../app/store';
 import { toDateKey, validateBackup, type Backup } from '../../domain';
 import { saveBackupJson } from '../../native/backupFiles';
+import { getBrowserStorageInfo, requestPersistentStorage } from '../../persistence/browserStorage';
 import { UpdatePanel } from '../updates/UpdatePanel';
 import { APP_VERSION } from '../updates/version';
 import '../today/daily-ui.css';
@@ -17,9 +18,30 @@ interface StatusMessage {
   text: string;
 }
 
+interface StorageInfo {
+  supported: boolean;
+  usage: number | null;
+  quota: number | null;
+  persisted: boolean | null;
+}
+
+interface StorageNote {
+  kind: 'status' | 'alert';
+  text: string;
+}
+
 function errorText(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim()) return error.message;
   return fallback;
+}
+
+function formatBytes(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return 'нет данных';
+  const format = (number: number) => number.toFixed(1).replace('.', ',');
+  if (value < 1024) return `${Math.round(value)} Б`;
+  if (value < 1024 * 1024) return `${format(value / 1024)} КБ`;
+  if (value < 1024 * 1024 * 1024) return `${format(value / (1024 * 1024))} МБ`;
+  return `${format(value / (1024 * 1024 * 1024))} ГБ`;
 }
 
 export function SettingsPage() {
@@ -27,6 +49,11 @@ export function SettingsPage() {
   const [status, setStatus] = useState<StatusMessage | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
+  const [storageLoading, setStorageLoading] = useState(true);
+  const [storageBusy, setStorageBusy] = useState(false);
+  const [storageNote, setStorageNote] = useState<StorageNote | null>(null);
 
   useEffect(() => {
     if (!pending) return;
@@ -39,6 +66,62 @@ export function SettingsPage() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [pending]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const info = await getBrowserStorageInfo();
+        if (!cancelled) setStorageInfo(info);
+      } catch (error) {
+        if (!cancelled) {
+          setStorageNote({
+            kind: 'alert',
+            text: `Не удалось получить сведения о хранилище: ${errorText(error, 'неизвестная ошибка')}`,
+          });
+        }
+      } finally {
+        if (!cancelled) setStorageLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handlePersistStorage() {
+    setStorageBusy(true);
+    setStorageNote(null);
+    try {
+      const granted = await requestPersistentStorage();
+      let info: StorageInfo | null = null;
+      try {
+        info = await getBrowserStorageInfo();
+        setStorageInfo(info);
+      } catch {
+        // The persist result below is still meaningful even if re-reading usage failed.
+      }
+      const persisted = info ? info.persisted : granted;
+      if (persisted === true || granted) {
+        setStorageNote({
+          kind: 'status',
+          text: 'Данные защищены от автоматической очистки браузером.',
+        });
+      } else {
+        setStorageNote({
+          kind: 'status',
+          text: 'Браузер не предоставил постоянное хранилище: данные могут быть удалены при очистке данных сайта. Делайте резервные копии.',
+        });
+      }
+    } catch (error) {
+      setStorageNote({
+        kind: 'alert',
+        text: `Не удалось запросить постоянное хранилище: ${errorText(error, 'неизвестная ошибка')}`,
+      });
+    } finally {
+      setStorageBusy(false);
+    }
+  }
 
   if (!data) return null;
 
@@ -156,6 +239,29 @@ export function SettingsPage() {
     setPending(null);
     setStatus({ kind: 'success', text: 'Импорт отменён. Существующие данные не изменены.' });
   }
+
+  const storageUsageText =
+    storageInfo && storageInfo.supported
+      ? `Использовано: ${formatBytes(storageInfo.usage)} из ${formatBytes(storageInfo.quota)}`
+      : 'Использование хранилища: нет данных';
+  const storagePersistedText =
+    storageInfo?.persisted === true
+      ? 'Постоянное хранилище: включено'
+      : storageInfo?.persisted === false
+        ? 'Постоянное хранилище: не включено'
+        : 'Постоянное хранилище: нет данных';
+  const canPersist =
+    typeof navigator !== 'undefined' &&
+    typeof (navigator.storage as StorageManager | undefined)?.persist === 'function';
+  const storageStatusText = storageNote
+    ? storageNote.text
+    : storageLoading
+      ? 'Проверяем хранилище…'
+      : storageInfo?.supported
+        ? storageInfo.persisted === true
+          ? 'Постоянное хранилище включено: данные защищены от автоматической очистки.'
+          : 'Постоянное хранилище ещё не запрашивалось.'
+        : 'Постоянное хранилище недоступно в этом браузере.';
 
   const pendingCounts = pending
     ? [
@@ -280,6 +386,44 @@ export function SettingsPage() {
             </div>
           ) : null}
         </div>
+      </section>
+
+      <section className="lg-card daily-stack" data-testid="web-portal-info" aria-labelledby="web-portal-title">
+        <h2 id="web-portal-title">Веб-портал в браузере</h2>
+        <p className="lg-small">
+          Данные хранятся локально в этом браузере (IndexedDB) и не отправляются на сервер. Здесь нет синхронизации
+          между устройствами и браузерами: изменения не переносятся автоматически.
+        </p>
+        <p className="lg-muted lg-small">
+          Для переноса на другое устройство или в другое приложение используйте экспорт и импорт резервной копии.
+          Чтобы открывать Life Galaxy как приложение, установите его как PWA через меню браузера («Установить
+          приложение» или «Добавить на главный экран»).
+        </p>
+        <p className="lg-small" data-testid="storage-usage">
+          {storageUsageText}
+        </p>
+        <p className="lg-muted lg-small">{storagePersistedText}</p>
+        {storageInfo?.supported && canPersist ? (
+          <div className="daily-form-actions">
+            <button
+              type="button"
+              className="lg-btn"
+              data-testid="storage-persist"
+              onClick={() => void handlePersistStorage()}
+              disabled={storageBusy}
+            >
+              Защитить данные от очистки
+            </button>
+          </div>
+        ) : null}
+        <p
+          data-testid="storage-status"
+          role={storageNote?.kind === 'alert' ? 'alert' : 'status'}
+          aria-live={storageNote?.kind === 'alert' ? 'assertive' : 'polite'}
+          className={storageNote?.kind === 'alert' ? 'lg-error' : 'lg-small'}
+        >
+          {storageStatusText}
+        </p>
       </section>
 
       <UpdatePanel />

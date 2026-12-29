@@ -32,6 +32,29 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: 'quarter', label: 'Квартал' },
 ];
 
+const PERIOD_IDS: Period[] = PERIODS.map((item) => item.id);
+
+function isTodayHash(hash: string): boolean {
+  const route = hash.replace(/^#\/?/, '').split('?')[0]?.replace(/\/+$/, '');
+  return route === 'today';
+}
+
+/** Parses `#/today?date=YYYY-MM-DD&period=...`; invalid/missing values fall back to today/day. */
+function readTodayQuery(hash: string): { date: DateKey; period: Period } {
+  const queryIndex = hash.indexOf('?');
+  const params = new URLSearchParams(queryIndex >= 0 ? hash.slice(queryIndex + 1) : '');
+  const rawDate = params.get('date') ?? '';
+  const rawPeriod = params.get('period') ?? '';
+  return {
+    date: isValidDateKey(rawDate) ? rawDate : toDateKey(),
+    period: PERIOD_IDS.includes(rawPeriod as Period) ? (rawPeriod as Period) : 'day',
+  };
+}
+
+function todayHash(date: DateKey, period: Period): string {
+  return `#/today?date=${date}&period=${period}`;
+}
+
 const STATUS_LABELS: Record<TaskStatus, string> = {
   planned: 'В плане',
   done: 'Выполнено',
@@ -69,8 +92,8 @@ function formatEventTime(value: string): string {
 
 export function TodayPage() {
   const { data, saveItem, removeItem } = useData();
-  const [selectedDate, setSelectedDate] = useState<DateKey>(() => toDateKey());
-  const [period, setPeriod] = useState<Period>('day');
+  const [selectedDate, setSelectedDate] = useState<DateKey>(() => readTodayQuery(window.location.hash).date);
+  const [period, setPeriod] = useState<Period>(() => readTodayQuery(window.location.hash).period);
 
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
@@ -90,6 +113,21 @@ export function TodayPage() {
     setTaskDate(selectedDate);
   }, [selectedDate]);
 
+  useEffect(() => {
+    const onLocationChange = () => {
+      if (!isTodayHash(window.location.hash)) return;
+      const parsed = readTodayQuery(window.location.hash);
+      setSelectedDate(parsed.date);
+      setPeriod(parsed.period);
+    };
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
+  }, []);
+
   if (!data) return null;
   const snapshot = data;
 
@@ -103,8 +141,25 @@ export function TodayPage() {
   const goalTitles = new Map(data.goals.map((goal) => [goal.id, goal.title]));
   const goalOptions = [...data.goals].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
 
+  function syncUrl(date: DateKey, nextPeriod: Period) {
+    const nextHash = todayHash(date, nextPeriod);
+    if (window.location.hash === nextHash) return;
+    window.history.pushState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+  }
+
+  function changeDate(value: DateKey) {
+    if (!isValidDateKey(value)) return;
+    if (value !== selectedDate) setSelectedDate(value);
+    syncUrl(value, period);
+  }
+
+  function changePeriod(nextPeriod: Period) {
+    if (nextPeriod !== period) setPeriod(nextPeriod);
+    syncUrl(selectedDate, nextPeriod);
+  }
+
   function handleDateInput(value: string) {
-    if (isValidDateKey(value)) setSelectedDate(value);
+    if (isValidDateKey(value)) changeDate(value);
   }
 
   async function handleAddTask(event: FormEvent<HTMLFormElement>) {
@@ -221,7 +276,7 @@ export function TodayPage() {
             type="button"
             className="lg-btn"
             aria-label="Предыдущий день"
-            onClick={() => setSelectedDate(addDays(selectedDate, -1))}
+            onClick={() => changeDate(addDays(selectedDate, -1))}
           >
             ←
           </button>
@@ -229,11 +284,11 @@ export function TodayPage() {
             type="button"
             className="lg-btn"
             aria-label="Следующий день"
-            onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+            onClick={() => changeDate(addDays(selectedDate, 1))}
           >
             →
           </button>
-          <button type="button" className="lg-btn" onClick={() => setSelectedDate(toDateKey())}>
+          <button type="button" className="lg-btn" onClick={() => changeDate(toDateKey())}>
             Сегодня
           </button>
         </div>
@@ -246,7 +301,7 @@ export function TodayPage() {
               className={`lg-tab${period === item.id ? ' is-active' : ''}`}
               data-testid={`period-${item.id}`}
               aria-pressed={period === item.id}
-              onClick={() => setPeriod(item.id)}
+              onClick={() => changePeriod(item.id)}
             >
               {item.label}
             </button>
