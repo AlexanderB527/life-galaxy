@@ -1,4 +1,4 @@
-import { SPHERE_COLORS, type Goal, type Sphere } from '../../domain';
+import { SPHERE_COLORS, type Goal, type Horizon, type Sphere } from '../../domain';
 
 export interface ConstellationStar {
   x: number;
@@ -122,6 +122,19 @@ export function patternFor(patternIndex: number): ConstellationPattern {
   const total = CONSTELLATION_PATTERNS_EXTENDED.length;
   const normalized = ((Math.trunc(patternIndex) % total) + total) % total;
   return CONSTELLATION_PATTERNS_EXTENDED[normalized];
+}
+
+const NEXT_HORIZON: Record<Horizon, Horizon | null> = {
+  global: 'year',
+  year: 'quarter',
+  quarter: 'month',
+  month: 'week',
+  week: 'day',
+  day: null,
+};
+
+export function nextHorizonAfter(horizon: Horizon): Horizon | null {
+  return NEXT_HORIZON[horizon];
 }
 
 export const SPIRAL_VIEWBOX = { width: 720, height: 660 };

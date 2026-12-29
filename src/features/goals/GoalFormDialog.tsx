@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import {
   HORIZON_LABELS,
   HORIZON_ORDER,
+  computeGoalProgress,
   goalSubtreeIds,
   newId,
   nowIso,
@@ -20,6 +21,9 @@ import { Modal } from '../galaxy/Modal';
 interface GoalFormDialogProps {
   sphere: Sphere;
   goal?: Goal;
+  /** Create-mode presets used by the star "+" buttons. */
+  presetParentId?: string | null;
+  presetHorizon?: Horizon;
   onClose: () => void;
   onSaved?: (goal: Goal) => void;
 }
@@ -62,11 +66,19 @@ function parseNumberField(raw: string): number | null {
   return Number.isFinite(value) ? value : Number.NaN;
 }
 
-export function GoalFormDialog({ sphere, goal, onClose, onSaved }: GoalFormDialogProps) {
+export function GoalFormDialog({
+  sphere,
+  goal,
+  presetParentId,
+  presetHorizon,
+  onClose,
+  onSaved,
+}: GoalFormDialogProps) {
   const { data, saveItem } = useData();
   const allGoals = data?.goals ?? [];
   const uid = useId();
   const titleId = `${uid}-dialog-title`;
+  const isCreate = !goal;
   const [goalId] = useState(() => goal?.id ?? newId());
   const [values, setValues] = useState<FormState>(() => ({
     title: goal?.title ?? '',
@@ -74,18 +86,20 @@ export function GoalFormDialog({ sphere, goal, onClose, onSaved }: GoalFormDialo
     reason: goal?.reason ?? '',
     startState: goal?.startState ?? '',
     targetState: goal?.targetState ?? '',
-    metricType: goal?.metricType ?? 'numeric',
+    metricType: goal?.metricType ?? 'stages',
     unit: goal?.unit ?? '',
     direction: goal?.direction ?? 'increase',
     baseline:
       goal?.baseline !== null && goal?.baseline !== undefined ? String(goal.baseline) : '',
     target: goal?.target !== null && goal?.target !== undefined ? String(goal.target) : '',
-    horizon: goal?.horizon ?? 'year',
-    parentId: goal?.parentId ?? '',
+    horizon: goal?.horizon ?? presetHorizon ?? 'year',
+    parentId: goal?.parentId ?? (presetParentId ?? ''),
     startDate: goal?.startDate ?? '',
     targetDate: goal?.targetDate ?? '',
     status: goal?.status ?? 'active',
-    stages: goal?.stages?.length ? goal.stages.map((stage) => ({ ...stage })) : [],
+    stages: goal
+      ? goal.stages.map((stage) => ({ ...stage }))
+      : [{ id: newId(), title: '', completed: false }],
   }));
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -138,11 +152,15 @@ export function GoalFormDialog({ sphere, goal, onClose, onSaved }: GoalFormDialo
     event.preventDefault();
     if (busy) return;
     const now = nowIso();
-    const stages = values.stages.map((stage) => ({
+    const preparedStages = values.stages.map((stage) => ({
       id: stage.id || newId(),
       title: stage.title.trim(),
       completed: stage.completed,
     }));
+    // Creating from a star only needs a title: blank starter stage rows are ignored.
+    const stages = isCreate
+      ? preparedStages.filter((stage) => stage.title !== '')
+      : preparedStages;
     const candidate: Goal = {
       id: goalId,
       sphereId: sphere.id,
@@ -186,6 +204,7 @@ export function GoalFormDialog({ sphere, goal, onClose, onSaved }: GoalFormDialo
 
   const candidates = parentCandidates(allGoals, goalId, values.horizon);
   const parentValue = candidates.some((item) => item.id === values.parentId) ? values.parentId : '';
+  const progress = goal ? computeGoalProgress(goal, data?.measurements ?? []) : null;
 
   return (
     <Modal labelledBy={titleId} onClose={onClose} className="gx-modal--wide">
@@ -200,6 +219,14 @@ export function GoalFormDialog({ sphere, goal, onClose, onSaved }: GoalFormDialo
             ))}
           </div>
         )}
+
+        <div className="goal-form-progress-row">
+          <span className="goal-form-progress-caption">Прогресс</span>
+          <strong data-testid="goal-form-progress" className="goal-form-progress-value">
+            {progress ? `${Math.round(progress.percent)}%` : 'нет данных'}
+            {progress?.overachieved ? ' · перевыполнена' : ''}
+          </strong>
+        </div>
 
         <div className="gx-form-grid">
           <div className="lg-field gx-field-wide">
@@ -430,7 +457,7 @@ export function GoalFormDialog({ sphere, goal, onClose, onSaved }: GoalFormDialo
             Отмена
           </button>
           <button type="submit" className="lg-btn lg-btn-primary" disabled={busy}>
-            Сохранить
+            {goal ? 'Сохранить' : 'Создать цель'}
           </button>
         </div>
       </form>

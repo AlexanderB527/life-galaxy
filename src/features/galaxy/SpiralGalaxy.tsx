@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { Goal, Sphere } from '../../domain';
+import { useEffect, useRef, useState } from 'react';
+import type { Goal, Horizon, Sphere } from '../../domain';
 import {
   CONSTELLATION_BASE_SCALE,
   EMPTY_HINT,
@@ -10,13 +10,12 @@ import {
   buildConstellationSystem,
   buildMapGoalLayout,
   computeSystemZoom,
+  nextHorizonAfter,
   patternFor,
   spiralArmPath,
   spiralNodePlacement,
 } from './spiralGeometry';
 import { GoalFormDialog } from '../goals/GoalFormDialog';
-import { GoalPopover } from './GoalPopover';
-import { NodeGoalDialog, nextHorizonAfter } from './NodeGoalDialog';
 
 interface SpiralGalaxyProps {
   spheres: Sphere[];
@@ -70,16 +69,11 @@ export function SpiralGalaxy({
   onSelectSphere,
   onSelectGoal,
 }: SpiralGalaxyProps) {
-  const [nodeDialog, setNodeDialog] = useState<{
-    parent: Goal | null;
-    openPopoverOnSaved: boolean;
-  } | null>(null);
-  const [editGoal, setEditGoal] = useState<Goal | null>(null);
-  const [popoverClosed, setPopoverClosed] = useState(false);
-  const [popoverInset, setPopoverInset] = useState(0);
-  const mapRef = useRef<HTMLDivElement>(null);
-  const suppressedGoalRef = useRef<string | null>(null);
-  const lastGoalRef = useRef<string | null | undefined>(undefined);
+  const [goalForm, setGoalForm] = useState<
+    | { mode: 'edit'; goal: Goal }
+    | { mode: 'create'; parentId: string | null; horizon: Horizon }
+    | null
+  >(null);
   const prevSphereRef = useRef<string | null | undefined>(undefined);
   // Animate only when the selected sphere changes; goal changes inside the zoomed
   // system snap to the recalculated bbox immediately so new stars are never transiently clipped.
@@ -89,18 +83,13 @@ export function SpiralGalaxy({
     prevSphereRef.current = selectedSphereId;
   }, [selectedSphereId]);
 
-  useEffect(() => {
-    if (selectedGoalId === lastGoalRef.current) return;
-    lastGoalRef.current = selectedGoalId;
-    const suppressed = suppressedGoalRef.current;
-    suppressedGoalRef.current = null;
-    setPopoverClosed(selectedGoalId !== null && suppressed === selectedGoalId);
-  }, [selectedGoalId]);
-
-  function handleGoalSelect(goalId: string, sphereId?: string) {
-    suppressedGoalRef.current = null;
-    setPopoverClosed(false);
+  function selectGoal(goalId: string, sphereId?: string) {
     onSelectGoal(goalId, sphereId ?? selectedSphereId ?? undefined);
+  }
+
+  function openEditGoal(goal: Goal, sphereId?: string) {
+    selectGoal(goal.id, sphereId);
+    setGoalForm({ mode: 'edit', goal });
   }
 
   const total = spheres.length;
@@ -120,50 +109,9 @@ export function SpiralGalaxy({
   const system = selectedSphere
     ? buildConstellationSystem(sphereGoals, selectedSphere.name)
     : null;
-  const selectedGoal = selectedGoalId
-    ? goals.find((goal) => goal.id === selectedGoalId) ?? null
-    : null;
-  const showPopover = Boolean(selectedGoal && selectedSphere && !popoverClosed);
-
-  // On narrow screens the popover is a bottom sheet inside the map; reserve its
-  // height (plus a gap) in viewBox units so the zoomed star system fits above it.
-  useLayoutEffect(() => {
-    const measure = () => {
-      const mapEl = mapRef.current;
-      if (!mapEl) return;
-      const narrow =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(max-width: 640px)').matches;
-      const popEl = mapEl.querySelector('[data-testid="goal-popover"]');
-      if (!showPopover || !narrow || !popEl) {
-        setPopoverInset((prev) => (prev === 0 ? prev : 0));
-        return;
-      }
-      const mapRect = mapEl.getBoundingClientRect();
-      const popRect = popEl.getBoundingClientRect();
-      if (mapRect.height <= 0 || popRect.height <= 0) return;
-      const reservedCss = mapRect.bottom - popRect.top + 8;
-      const usableCss = Math.max(70, mapRect.height - reservedCss);
-      const insetUser = Math.round(
-        (1 - usableCss / mapRect.height) * SPIRAL_VIEWBOX.height,
-      );
-      setPopoverInset((prev) => (Math.abs(prev - insetUser) > 1 ? insetUser : prev));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [showPopover, selectedGoalId, popoverClosed, goals, spheres.length, selectedSphereId]);
-
-  const effectiveInset = showPopover ? popoverInset : 0;
   const zoom =
     selectedPlacement && system
-      ? computeSystemZoom(
-          system.bounds,
-          selectedPlacement.x,
-          selectedPlacement.y,
-          SPIRAL_VIEWBOX,
-          effectiveInset,
-        )
+      ? computeSystemZoom(system.bounds, selectedPlacement.x, selectedPlacement.y)
       : { scale: 1, tx: 0, ty: 0 };
   const zoomTransform = `translate(${zoom.tx.toFixed(2)}px, ${zoom.ty.toFixed(2)}px) scale(${zoom.scale.toFixed(3)})`;
 
@@ -184,24 +132,6 @@ export function SpiralGalaxy({
     return { sphere, placement, layout: buildMapGoalLayout(sphereMapGoals) };
   });
 
-  let popoverStyle: CSSProperties | undefined;
-  if (selectedGoal && selectedPlacement && system) {
-    const goalWorld = nodePositions.get(selectedGoal.id) ?? {
-      x: selectedPlacement.x,
-      y: selectedPlacement.y,
-    };
-    const goalVbX = zoom.tx + zoom.scale * goalWorld.x;
-    const goalVbY = zoom.ty + zoom.scale * goalWorld.y;
-    const starInLeftHalf = goalVbX / SPIRAL_VIEWBOX.width < 0.5;
-    const starInTopHalf = goalVbY / SPIRAL_VIEWBOX.height < 0.5;
-    // Place the popover in the corner diagonal to the selected star so the star and
-    // its add-subgoal button stay visible as much as possible.
-    popoverStyle = {
-      ...(starInTopHalf ? { bottom: '10px' } : { top: '10px' }),
-      ...(starInLeftHalf ? { right: '10px' } : { left: '10px' }),
-    };
-  }
-
   function overlayPosition(worldX: number, worldY: number, dx: number, dy: number) {
     const rawX = ((zoom.tx + zoom.scale * worldX) / SPIRAL_VIEWBOX.width) * 100;
     const rawY = ((zoom.ty + zoom.scale * worldY) / SPIRAL_VIEWBOX.height) * 100;
@@ -218,8 +148,7 @@ export function SpiralGalaxy({
     <>
       <div className="spiral-galaxy-wrap">
         <div
-          ref={mapRef}
-          className={`galaxy-map spiral-map${showPopover ? ' has-popover' : ''}`}
+          className="galaxy-map spiral-map"
           data-testid="galaxy-map"
           role="group"
           aria-label="Спиральная галактика сфер жизни"
@@ -523,11 +452,11 @@ export function SpiralGalaxy({
                         tabIndex={0}
                         aria-label={`Цель: ${node.goal.title}`}
                         aria-pressed={selected}
-                        onClick={() => handleGoalSelect(node.goal.id, sphere.id)}
+                        onClick={() => openEditGoal(node.goal, sphere.id)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            handleGoalSelect(node.goal.id, sphere.id);
+                            openEditGoal(node.goal, sphere.id);
                           }
                         }}
                       >
@@ -655,11 +584,11 @@ export function SpiralGalaxy({
                         tabIndex={0}
                         aria-label={`Цель: ${node.goal.title}`}
                         aria-pressed={selectedGoal}
-                        onClick={() => handleGoalSelect(node.goal.id)}
+                        onClick={() => openEditGoal(node.goal, selectedSphere.id)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            handleGoalSelect(node.goal.id);
+                            openEditGoal(node.goal, selectedSphere.id);
                           }
                         }}
                       >
@@ -723,12 +652,15 @@ export function SpiralGalaxy({
                   BUTTON_OFFSET_PX,
                   0,
                 )}
-                onClick={() => setNodeDialog({ parent: null, openPopoverOnSaved: false })}
+                onClick={() =>
+                  setGoalForm({ mode: 'create', parentId: null, horizon: 'quarter' })
+                }
               >
                 +
               </button>
               {system.nodes.map((node) => {
-                if (nextHorizonAfter(node.goal.horizon) === null) return null;
+                const childHorizon = nextHorizonAfter(node.goal.horizon);
+                if (childHorizon === null) return null;
                 const length = Math.hypot(node.x, node.y) || 1;
                 const ux = node.x / length;
                 const uy = node.y / length;
@@ -750,7 +682,13 @@ export function SpiralGalaxy({
                       dx,
                       dy,
                     )}
-                    onClick={() => setNodeDialog({ parent: node.goal, openPopoverOnSaved: false })}
+                    onClick={() =>
+                      setGoalForm({
+                        mode: 'create',
+                        parentId: node.goal.id,
+                        horizon: childHorizon,
+                      })
+                    }
                   >
                     +
                   </button>
@@ -758,45 +696,27 @@ export function SpiralGalaxy({
               })}
             </div>
           )}
-
-          {showPopover && selectedGoal && selectedSphere && (
-            <GoalPopover
-              goal={selectedGoal}
-              sphere={selectedSphere}
-              style={popoverStyle}
-              onClose={() => setPopoverClosed(true)}
-              onEdit={(goal) => setEditGoal(goal)}
-              onAddSubgoal={(goal) =>
-                setNodeDialog({ parent: goal, openPopoverOnSaved: true })
-              }
-            />
-          )}
         </div>
       </div>
 
-      {nodeDialog && selectedSphere && (
-        <NodeGoalDialog
+      {goalForm && selectedSphere && goalForm.mode === 'edit' && (
+        <GoalFormDialog
+          key={`edit-${goalForm.goal.id}`}
           sphere={selectedSphere}
-          parent={nodeDialog.parent}
-          onClose={() => setNodeDialog(null)}
-          onSaved={(goal) => {
-            if (nodeDialog.openPopoverOnSaved) {
-              handleGoalSelect(goal.id, selectedSphere.id);
-            } else {
-              suppressedGoalRef.current = goal.id;
-              setPopoverClosed(true);
-              onSelectGoal(goal.id, selectedSphere.id);
-            }
-          }}
+          goal={goalForm.goal}
+          onClose={() => setGoalForm(null)}
+          onSaved={(saved) => selectGoal(saved.id, selectedSphere.id)}
         />
       )}
 
-      {editGoal && selectedSphere && (
+      {goalForm && selectedSphere && goalForm.mode === 'create' && (
         <GoalFormDialog
-          key={editGoal.id}
+          key={`create-${goalForm.parentId ?? 'root'}-${goalForm.horizon}`}
           sphere={selectedSphere}
-          goal={editGoal}
-          onClose={() => setEditGoal(null)}
+          presetParentId={goalForm.parentId}
+          presetHorizon={goalForm.horizon}
+          onClose={() => setGoalForm(null)}
+          onSaved={(saved) => selectGoal(saved.id, selectedSphere.id)}
         />
       )}
     </>

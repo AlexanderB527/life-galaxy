@@ -10,7 +10,6 @@ import {
 import { useData } from '../../app/store';
 import { GoalsTab } from '../goals/GoalsTab';
 import { ConfirmDialog } from './ConfirmDialog';
-import { QuickTaskDialog } from './QuickTaskDialog';
 import { buildGalaxyHash } from './hash';
 import { copyText } from './clipboard';
 
@@ -33,7 +32,6 @@ interface SpherePanelProps {
   sphere: Sphere;
   goalId: string | null;
   onSelectGoal: (goalId: string | null) => void;
-  onClose: () => void;
   onEdit: (sphere: Sphere) => void;
   onDeleted: () => void;
 }
@@ -52,7 +50,6 @@ export function SpherePanel({
   sphere,
   goalId,
   onSelectGoal,
-  onClose,
   onEdit,
   onDeleted,
 }: SpherePanelProps) {
@@ -61,8 +58,6 @@ export function SpherePanel({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
-  const [quickTaskOpen, setQuickTaskOpen] = useState(false);
-  const [taskStatus, setTaskStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (goalId) setActiveTab('goals');
@@ -240,23 +235,7 @@ export function SpherePanel({
       aria-labelledby="sphere-panel-title"
     >
       <div className="sphere-panel-top">
-        <button
-          type="button"
-          className="lg-btn lg-btn-ghost sphere-back"
-          data-testid="sphere-back"
-          onClick={onClose}
-        >
-          ← Галактика
-        </button>
         <div className="sphere-panel-actions">
-          <button
-            type="button"
-            className="lg-btn lg-btn-sm lg-btn-primary"
-            data-testid="wheel-task-add"
-            onClick={() => setQuickTaskOpen(true)}
-          >
-            Поставить задачу
-          </button>
           <button type="button" className="lg-btn lg-btn-sm" onClick={() => onEdit(sphere)}>
             Редактировать
           </button>
@@ -292,11 +271,6 @@ export function SpherePanel({
       {copyMessage && (
         <p role="status" className="lg-small lg-muted sphere-copy-status">
           {copyMessage}
-        </p>
-      )}
-      {taskStatus && (
-        <p role="status" className="lg-small sphere-task-status">
-          {taskStatus}
         </p>
       )}
 
@@ -355,13 +329,6 @@ export function SpherePanel({
         />
       )}
 
-      {quickTaskOpen && (
-        <QuickTaskDialog
-          sphere={sphere}
-          onClose={() => setQuickTaskOpen(false)}
-          onSaved={(task) => setTaskStatus(`Задача добавлена на ${task.date}: ${task.title}`)}
-        />
-      )}
     </section>
   );
 }

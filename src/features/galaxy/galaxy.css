@@ -30,9 +30,69 @@
 
 .spiral-galaxy-wrap {
   width: 100%;
-  max-width: 700px;
+  max-width: 960px;
   margin: 0 auto;
   min-width: 0;
+}
+
+.sphere-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sphere-toolbar-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.sphere-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sphere-overlay-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.sphere-overlay .sphere-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.goal-form-progress-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgb(13 21 40 / 55%);
+  font-size: 13px;
+}
+
+.goal-form-progress-caption {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.goal-form-progress-value {
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .galaxy-map {

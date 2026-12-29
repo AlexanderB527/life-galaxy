@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Sphere } from '../../domain';
 import { parseHash } from '../../app/router';
 import { useData } from '../../app/store';
+import { Modal } from './Modal';
+import { QuickTaskDialog } from './QuickTaskDialog';
 import { SphereFormDialog } from './SphereFormDialog';
 import { SpherePanel } from './SpherePanel';
 import { SpiralGalaxy } from './SpiralGalaxy';
@@ -22,6 +24,9 @@ export function GalaxyPage() {
   const [hashState, setHashState] = useState<GalaxyTarget>(() => parseGalaxyHash(window.location.hash));
   const [showArchived, setShowArchived] = useState(false);
   const [sphereDialog, setSphereDialog] = useState<{ sphere: Sphere | null } | null>(null);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [quickTaskOpen, setQuickTaskOpen] = useState(false);
+  const [taskStatus, setTaskStatus] = useState<string | null>(null);
 
   // Browser Back/Forward and manual hash edits sync the selected sphere/goal.
   useEffect(() => {
@@ -54,6 +59,11 @@ export function GalaxyPage() {
       setHashState({ sphere: targetSphere, goal: targetGoal });
     }
   }, [data, targetSphere, targetGoal]);
+
+  // The "О сфере" overlay belongs to one sphere only; switching/clearing selection closes it.
+  useEffect(() => {
+    setOverlayOpen(false);
+  }, [targetSphere]);
 
   if (!data) return null;
 
@@ -125,7 +135,52 @@ export function GalaxyPage() {
         </div>
       </div>
 
-      <div className={`galaxy-content spiral-view${selectedSphere ? ' has-panel' : ''}`}>
+      {selectedSphere && (
+        <div className="sphere-toolbar" role="group" aria-label={`Действия со сферой ${selectedSphere.name}`}>
+          <button
+            type="button"
+            className="lg-btn lg-btn-sm lg-btn-ghost"
+            data-testid="sphere-back"
+            onClick={() => commitTarget(null, null, 'push')}
+          >
+            ← Галактика
+          </button>
+          <span className="sphere-toolbar-name">
+            <span
+              className="sphere-dot"
+              style={{ background: selectedSphere.color }}
+              aria-hidden="true"
+            />
+            {selectedSphere.name}
+            {selectedSphere.archived && <span className="lg-badge">В архиве</span>}
+          </span>
+          <div className="sphere-toolbar-actions">
+            <button
+              type="button"
+              className="lg-btn lg-btn-sm lg-btn-primary"
+              data-testid="wheel-task-add"
+              onClick={() => setQuickTaskOpen(true)}
+            >
+              Поставить задачу
+            </button>
+            <button
+              type="button"
+              className="lg-btn lg-btn-sm"
+              data-testid="sphere-panel-open"
+              onClick={() => setOverlayOpen(true)}
+            >
+              О сфере
+            </button>
+          </div>
+        </div>
+      )}
+      {taskStatus && (
+        <p role="status" className="lg-small sphere-task-status">
+          {taskStatus}
+        </p>
+      )}
+
+      <div className="galaxy-content spiral-view">
         {view === 'galaxy' ? (
           <SpiralGalaxy
             spheres={activeSpheres}
@@ -194,19 +249,47 @@ export function GalaxyPage() {
             </ul>
           </section>
         )}
+      </div>
 
-        {selectedSphere && (
+      {selectedSphere && overlayOpen && (
+        <Modal
+          labelledBy="sphere-panel-title"
+          onClose={() => setOverlayOpen(false)}
+          className="gx-modal--wide sphere-overlay"
+          testId="sphere-overlay"
+        >
+          <div className="sphere-overlay-head">
+            <button
+              type="button"
+              className="lg-btn lg-btn-sm"
+              data-testid="sphere-overlay-close"
+              aria-label="Закрыть"
+              onClick={() => setOverlayOpen(false)}
+            >
+              Закрыть
+            </button>
+          </div>
           <SpherePanel
             key={selectedSphere.id}
             sphere={selectedSphere}
             goalId={selectedGoalId}
             onSelectGoal={(goalId) => commitTarget(selectedSphere.id, goalId, 'push')}
-            onClose={() => commitTarget(null, null, 'push')}
             onEdit={(sphere) => setSphereDialog({ sphere })}
-            onDeleted={() => commitTarget(null, null, 'replace')}
+            onDeleted={() => {
+              setOverlayOpen(false);
+              commitTarget(null, null, 'replace');
+            }}
           />
-        )}
-      </div>
+        </Modal>
+      )}
+
+      {quickTaskOpen && selectedSphere && (
+        <QuickTaskDialog
+          sphere={selectedSphere}
+          onClose={() => setQuickTaskOpen(false)}
+          onSaved={(task) => setTaskStatus(`Задача добавлена на ${task.date}: ${task.title}`)}
+        />
+      )}
 
       {sphereDialog && (
         <SphereFormDialog
