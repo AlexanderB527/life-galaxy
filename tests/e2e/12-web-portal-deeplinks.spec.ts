@@ -1,0 +1,205 @@
+import { test, expect, type Page } from '@playwright/test';
+import {
+  addTask,
+  clickNav,
+  createGoalInPanel,
+  expectActivePeriod,
+  expectHeading,
+  expectNoFatalError,
+  goalItem,
+  hashParams,
+  openApp,
+  openRoute,
+  openSphereGoals,
+  readStore,
+  screenshot,
+  sphereListItem,
+  taskItem,
+  todayKey,
+  waitForAppReady,
+} from './helpers';
+
+test.describe('Веб-портал: deep links и история браузера', () => {
+  test('галактика: #/galaxy?sphere=&goal=, Back/Forward, прямой заход, невалидные id', async ({ page, context }, testInfo) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await openApp(page);
+    await expectNoFatalError(page);
+
+    // создаём цель, чтобы получить реальные id сферы и цели
+    const panel = await openSphereGoals(page, 'Карьера');
+    await createGoalInPanel(page, panel, {
+      title: 'Цель deep link QA',
+      metric: 'numeric',
+      direction: 'increase',
+      baseline: 0,
+      target: 100,
+      horizon: 'Год',
+    });
+    const spheres = await readStore(page, 'spheres');
+    const goals = await readStore(page, 'goals');
+    const sphereId = String(spheres.find((row) => row.name === 'Карьера')?.id ?? '');
+    const goalId = String(goals.find((row) => row.title === 'Цель deep link QA')?.id ?? '');
+    expect(sphereId).not.toBe('');
+    expect(goalId).not.toBe('');
+
+    // чистая карта без выбранной сферы
+    await openRoute(page, 'galaxy');
+    await expect(page.getByTestId('galaxy-map')).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    expect(await hashParams(page)).toEqual({});
+
+    // выбор сферы пишет sphere=<id> в hash-query и добавляет запись истории
+    await sphereListItem(page, 'Карьера').first().click();
+    await expect(page.getByTestId('sphere-panel')).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toContainText('Карьера');
+    expect((await hashParams(page)).sphere).toBe(sphereId);
+
+    // Back возвращает к карте, Forward открывает сферу снова
+    await page.goBack();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('galaxy-map')).toBeVisible();
+    expect((await hashParams(page)).sphere).toBeUndefined();
+
+    await page.goForward();
+    await expect(page.getByTestId('sphere-panel')).toBeVisible();
+    expect((await hashParams(page)).sphere).toBe(sphereId);
+
+    // прямой заход по ссылке в новой вкладке того же профиля открывает сферу и цель
+    const direct = await context.newPage();
+    const directErrors: string[] = [];
+    direct.on('pageerror', (error) => directErrors.push(error.message));
+    await direct.goto(`/#/galaxy?sphere=${sphereId}&goal=${goalId}`);
+    await waitForAppReady(direct);
+    await expectNoFatalError(direct);
+    await expectHeading(direct, 'Галактика');
+    const directPanel = direct.getByTestId('sphere-panel');
+    await expect(directPanel).toBeVisible();
+    await expect(directPanel).toContainText('Карьера');
+    const directGoal = goalItem(direct, 'Цель deep link QA');
+    await expect(directGoal).toBeVisible();
+    await expect(directGoal).toHaveAttribute('data-selected', 'true');
+    await expect(directGoal.getByTestId('goal-details')).toBeVisible();
+    const directParams = await hashParams(direct);
+    expect(directParams.sphere).toBe(sphereId);
+    expect(directParams.goal).toBe(goalId);
+    expect(directErrors, 'no page errors on direct deep link').toEqual([]);
+    await screenshot(direct, testInfo, 'portal-galaxy-goal-deeplink');
+    await direct.close();
+
+    // Back с прямого захода без предыдущей записи не ломает приложение (необязательный шаг)
+    // невалидные id: карта без падения
+    await page.goto('/#/galaxy?sphere=no-such-sphere&goal=no-such-goal');
+    await waitForAppReady(page);
+    await expectNoFatalError(page);
+    await expectHeading(page, 'Галактика');
+    await expect(page.getByTestId('galaxy-map')).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+
+    // валидная сфера + невалидная цель: сфера открывается, без падения
+    await page.goto(`/#/galaxy?sphere=${sphereId}&goal=no-such-goal`);
+    await waitForAppReady(page);
+    await expectNoFatalError(page);
+    await expect(page.getByTestId('sphere-panel')).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toContainText('Карьера');
+    await expect(goalItem(page, 'Цель deep link QA')).toHaveAttribute('data-selected', 'false');
+
+    expect(pageErrors, 'no page errors on invalid deep links').toEqual([]);
+  });
+
+  test('Сегодня: #/today?date=&period=, синхронизация с контролами, Back/Forward, невалидные значения', async ({ page }, testInfo) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await openApp(page);
+    await expectNoFatalError(page);
+    await clickNav(page, 'Сегодня', 'today');
+
+    // две задачи в разные дни одной недели/месяца/квартала
+    await addTask(page, { title: 'Deep link день QA', date: '2026-12-15' });
+    await addTask(page, { title: 'Deep link следующий день QA', date: '2026-12-16' });
+
+    // прямой deep link: неделя
+    await page.goto('/#/today?date=2026-12-15&period=week');
+    await waitForAppReady(page);
+    await expectNoFatalError(page);
+    await expectHeading(page, 'Сегодня');
+    await expect(page.getByTestId('today-date')).toHaveValue('2026-12-15');
+    await expectActivePeriod(page, 'week');
+    await expect(taskItem(page, 'Deep link день QA')).toBeVisible();
+    await expect(taskItem(page, 'Deep link следующий день QA')).toBeVisible();
+    expect(await hashParams(page)).toMatchObject({ date: '2026-12-15', period: 'week' });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await screenshot(page, testInfo, 'portal-today-week-deeplink');
+
+    // прямой deep link: день (только задача выбранной даты)
+    await page.goto('/#/today?date=2026-12-15&period=day');
+    await waitForAppReady(page);
+    await expect(page.getByTestId('today-date')).toHaveValue('2026-12-15');
+    await expectActivePeriod(page, 'day');
+    await expect(taskItem(page, 'Deep link день QA')).toBeVisible();
+    await expect(taskItem(page, 'Deep link следующий день QA')).toHaveCount(0);
+
+    // прямой deep link: квартал
+    await page.goto('/#/today?date=2026-12-15&period=quarter');
+    await waitForAppReady(page);
+    await expectActivePeriod(page, 'quarter');
+    await expect(taskItem(page, 'Deep link день QA')).toBeVisible();
+    await expect(taskItem(page, 'Deep link следующий день QA')).toBeVisible();
+
+    // синхронизация контролов с URL + история
+    await page.goto('/#/today?date=2026-12-15&period=day');
+    await waitForAppReady(page);
+    await expect(page.getByTestId('today-date')).toHaveValue('2026-12-15');
+
+    await page.getByTestId('today-date').fill('2026-12-16');
+    await expect.poll(async () => (await hashParams(page)).date).toBe('2026-12-16');
+    expect((await hashParams(page)).period).toBe('day');
+    await expect(taskItem(page, 'Deep link следующий день QA')).toBeVisible();
+    await expect(taskItem(page, 'Deep link день QA')).toHaveCount(0);
+
+    await page.getByTestId('period-week').click();
+    await expect.poll(async () => (await hashParams(page)).period).toBe('week');
+    expect((await hashParams(page)).date).toBe('2026-12-16');
+    await expectActivePeriod(page, 'week');
+    await expect(taskItem(page, 'Deep link день QA')).toBeVisible();
+
+    // Back: период → day, дата остаётся 16-е
+    await page.goBack();
+    await expect.poll(async () => (await hashParams(page)).period).toBe('day');
+    await expect(page.getByTestId('today-date')).toHaveValue('2026-12-16');
+    await expectActivePeriod(page, 'day');
+
+    // Back: дата → 15-е
+    await page.goBack();
+    await expect.poll(async () => (await hashParams(page)).date).toBe('2026-12-15');
+    await expect(page.getByTestId('today-date')).toHaveValue('2026-12-15');
+
+    // Forward: date=16, period=day
+    await page.goForward();
+    await expect.poll(async () => (await hashParams(page)).date).toBe('2026-12-16');
+    await expectActivePeriod(page, 'day');
+
+    // Forward: period=week
+    await page.goForward();
+    await expect.poll(async () => (await hashParams(page)).period).toBe('week');
+    await expectActivePeriod(page, 'week');
+
+    // невалидные значения: дата → сегодня, период → день
+    await page.goto('/#/today?date=2026-02-31&period=century');
+    await waitForAppReady(page);
+    await expectNoFatalError(page);
+    await expectHeading(page, 'Сегодня');
+    await expect(page.getByTestId('today-date')).toHaveValue(todayKey());
+    await expectActivePeriod(page, 'day');
+
+    // невалидная дата при валидном периоде: дата → сегодня, период сохраняется
+    await page.goto('/#/today?date=not-a-date&period=week');
+    await waitForAppReady(page);
+    await expect(page.getByTestId('today-date')).toHaveValue(todayKey());
+    await expectActivePeriod(page, 'week');
+
+    expect(pageErrors, 'no page errors on today deep links').toEqual([]);
+  });
+});

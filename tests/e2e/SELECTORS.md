@@ -90,3 +90,21 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 - `data-testid="review-tasks"` contains task stats (`data-testid="task-stats"`) for the selected quarter.
 - `data-testid="review-goals"` lists goals with `data-testid="goal-progress"`.
 - Fresh profile shows `нет данных` empty states; never a fake "успешность жизни" percent.
+
+## Веб-портал v1.2 (added in 12–15 web portal tests)
+
+- **Galaxy deep links / history**: `#/galaxy?sphere=<id>&goal=<id>`.
+  - Selecting a sphere pushes `#/galaxy?sphere=<id>`; browser Back returns to `#/galaxy` (map, panel closed), Forward reopens it.
+  - Direct load with valid `sphere`+`goal` opens `sphere-panel` and marks that goal `data-selected="true"` with `goal-details` visible.
+  - Invalid `sphere`/`goal` fall back to map (or the valid sphere with goal unselected) and clean the URL via `replaceState`; no page errors.
+  - Optional `sphere-copy-link` button in `sphere-panel`.
+- **Today deep links / history**: `#/today?date=YYYY-MM-DD&period=day|week|month|quarter`.
+  - Direct load sets `today-date` value and active period (`aria-pressed="true"` on `period-*`).
+  - Changing date/period updates the hash query with `pushState`; browser Back/Forward restores previous date/period.
+  - Invalid/missing date → today; invalid/missing period → `day` (independently).
+- **Settings web portal block**:
+  - `data-testid="web-portal-info"` explains: data stored locally in this browser (IndexedDB), no sync between devices/browsers, transfer via backup export/import, PWA install hint.
+  - `data-testid="storage-usage"` shows usage/quota or fallback; `data-testid="storage-persist"` rendered when `navigator.storage.persist` is supported; clicking it updates `data-testid="storage-status"` (`role="status"` or `"alert"`).
+- **Same-browser tab sync**: two pages in the same browser context share IndexedDB; mutations/import/cascades broadcast on `BroadcastChannel('life-galaxy-data')` and the other tab reloads its snapshot without a page reload.
+- **GitHub Pages subpath**: build with `APP_BASE=/life-galaxy/`; all local `src`/`href` under `/life-galaxy/`, manifest `start_url`/`scope` `/life-galaxy/`, icon URLs under `/life-galaxy/`, SW at `/life-galaxy/sw.js` scope `/life-galaxy/`, navigateFallback `/life-galaxy/index.html`; root build (`APP_BASE` unset/`/`) unchanged.
+- **Pages workflow**: `.github/workflows/pages.yml` builds with `APP_BASE: /life-galaxy/` on `main`/`workflow_dispatch` and deploys via `actions/deploy-pages`.

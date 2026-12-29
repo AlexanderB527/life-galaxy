@@ -34,6 +34,34 @@ export function todayKey(offsetDays = 0): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/** Query parameters parsed from the current hash route, e.g. `#/today?date=...&period=week`. */
+export async function hashParams(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const hash = window.location.hash;
+    const queryIndex = hash.indexOf('?');
+    const params = new URLSearchParams(queryIndex >= 0 ? hash.slice(queryIndex + 1) : '');
+    const result: Record<string, string> = {};
+    params.forEach((value, key) => {
+      result[key] = value;
+    });
+    return result;
+  });
+}
+
+export async function expectActivePeriod(
+  page: Page,
+  period: 'day' | 'week' | 'month' | 'quarter',
+): Promise<void> {
+  const button = page.getByTestId(`period-${period}`);
+  await expect(button).toBeVisible();
+  const active = await button.evaluate((el) => {
+    if (el.getAttribute('aria-pressed') === 'true') return true;
+    if (el.getAttribute('aria-selected') === 'true') return true;
+    return el.classList.contains('is-active');
+  });
+  expect(active, `period ${period} active`).toBe(true);
+}
+
 // ---------- navigation ----------
 
 export async function waitForAppReady(page: Page): Promise<void> {
