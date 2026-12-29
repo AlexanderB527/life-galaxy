@@ -10,7 +10,7 @@ import {
   computeSystemZoom,
   patternFor,
   spiralArmPath,
-  spiralPlacement,
+  spiralNodePlacement,
 } from './spiralGeometry';
 
 interface SpiralGalaxyProps {
@@ -92,7 +92,8 @@ export function SpiralGalaxy({
   const total = spheres.length;
   const placements = spheres.map((sphere, index) => ({
     sphere,
-    placement: spiralPlacement(index, total),
+    index,
+    placement: spiralNodePlacement(index, total),
   }));
   const selectedIndex = spheres.findIndex((sphere) => sphere.id === selectedSphereId);
   const selectedEntry = selectedIndex >= 0 ? placements[selectedIndex] : null;
@@ -188,33 +189,37 @@ export function SpiralGalaxy({
                     strokeDasharray="2 8"
                   />
                 ))}
-                {[0, 1, 2].map((arm) => {
-                  const d = spiralArmPath(arm, total);
-                  const faint = arm === 2;
+                {placements.map(({ sphere, index }) => {
+                  const d = spiralArmPath(index, total);
                   return (
-                    <g key={arm}>
+                    <g key={sphere.id} className="spiral-arm-group">
                       <path
                         d={d}
                         fill="none"
-                        stroke="#8d7bff"
-                        strokeOpacity={faint ? 0.05 : 0.08}
-                        strokeWidth={faint ? 20 : 30}
+                        stroke={sphere.color}
+                        strokeOpacity="0.07"
+                        strokeWidth="26"
                         strokeLinecap="round"
                       />
                       <path
                         d={d}
                         fill="none"
-                        stroke="#a48dff"
-                        strokeOpacity={faint ? 0.09 : 0.14}
-                        strokeWidth={faint ? 7 : 11}
+                        stroke={sphere.color}
+                        strokeOpacity="0.16"
+                        strokeWidth="9"
                         strokeLinecap="round"
                       />
                       <path
+                        className="spiral-arm-path"
+                        data-testid="spiral-arm"
+                        data-sphere-id={sphere.id}
+                        data-x={placements[index].placement.xStr}
+                        data-y={placements[index].placement.yStr}
                         d={d}
                         fill="none"
-                        stroke="#cbbcff"
-                        strokeOpacity={faint ? 0.2 : 0.34}
-                        strokeWidth="1.4"
+                        stroke={sphere.color}
+                        strokeOpacity="0.66"
+                        strokeWidth="1.7"
                         strokeLinecap="round"
                       />
                     </g>
@@ -255,12 +260,14 @@ export function SpiralGalaxy({
                     className={`constellation${selected ? ' is-selected' : ''}`}
                     data-testid="constellation"
                     data-sphere-id={sphere.id}
+                    data-x={placement.xStr}
+                    data-y={placement.yStr}
                     data-pattern-index={sphere.patternIndex}
                     role="button"
                     tabIndex={0}
                     aria-label={`Сфера: ${sphere.name}`}
                     aria-pressed={selected}
-                    transform={`translate(${placement.x.toFixed(2)} ${placement.y.toFixed(2)})`}
+                    transform={`translate(${placement.xStr} ${placement.yStr})`}
                     onClick={() => onSelectSphere(sphere.id)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -271,31 +278,41 @@ export function SpiralGalaxy({
                   >
                     <title>{description ? `${sphere.name} — ${description}` : sphere.name}</title>
                     <circle r="46" fill="transparent" />
+                    <circle
+                      className="constellation-glow"
+                      r="46"
+                      fill={sphere.color}
+                      opacity={selected ? 0.26 : 0.14}
+                    />
+                    <circle
+                      className="constellation-ring"
+                      r="40"
+                      fill="none"
+                      stroke={sphere.color}
+                      strokeOpacity={selected ? 0.95 : 0.5}
+                      strokeWidth={selected ? 1.8 : 1.1}
+                      strokeDasharray={selected ? undefined : '3 5'}
+                    />
+                    <circle
+                      className="constellation-disk"
+                      r="34"
+                      fill="#0a1226"
+                      fillOpacity="0.82"
+                      stroke={sphere.color}
+                      strokeOpacity="0.38"
+                      strokeWidth="1"
+                    />
                     <g
-                      transform={`rotate(${placement.rotation.toFixed(2)}) scale(${CONSTELLATION_BASE_SCALE})`}
+                      data-testid="constellation-pattern"
+                      data-pattern-index={sphere.patternIndex}
+                      transform={`rotate(${(placement.angleDeg + 90).toFixed(2)}) scale(${CONSTELLATION_BASE_SCALE})`}
                     >
-                      <circle
-                        className="constellation-glow"
-                        r="32"
-                        fill={sphere.color}
-                        opacity={selected ? 0.24 : 0.12}
-                      />
-                      <circle
-                        className="constellation-ring"
-                        r="28"
-                        fill="none"
-                        stroke={sphere.color}
-                        strokeOpacity={selected ? 0.95 : 0.45}
-                        strokeWidth={selected ? 1.6 : 1}
-                        strokeDasharray={selected ? undefined : '2 5'}
-                      />
                       <path
                         className="constellation-path"
-                        data-testid="constellation-pattern"
                         d={pattern.path}
                         fill="none"
                         stroke={sphere.color}
-                        strokeOpacity="0.9"
+                        strokeOpacity="0.95"
                         strokeWidth="1.15"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -310,16 +327,15 @@ export function SpiralGalaxy({
                         />
                       ))}
                     </g>
-                    {!selected && (
-                      <text
-                        className="constellation-label"
-                        x="0"
-                        y="46"
-                        textAnchor="middle"
-                      >
-                        {truncateName(sphere.name)}
-                      </text>
-                    )}
+                    <text
+                      className="constellation-label"
+                      data-testid="constellation-label"
+                      x="0"
+                      y="64"
+                      textAnchor="middle"
+                    >
+                      {truncateName(sphere.name)}
+                    </text>
                   </g>
                 );
               })}

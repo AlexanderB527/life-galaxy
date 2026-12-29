@@ -146,73 +146,61 @@ export function sortSpheresForGalaxy(spheres: Sphere[]): Sphere[] {
   });
 }
 
-export interface SpiralParams {
-  layers: number;
-  radiusStep: number;
-  angularStepDeg: number;
-}
+/** Every active sphere gets its own arm ending exactly at its constellation node. */
+export const SPIRAL_NODE_RADIUS = 215;
+export const SPIRAL_ARM_START_RADIUS = 34;
+export const SPIRAL_ARM_SWEEP_DEG = 108;
+const ARM_SEGMENTS = 28;
 
-const BASE_RADIUS = 112;
-const MAX_RADIUS = 268;
-const DEFAULT_PITCH_STEP = 52;
-const DEFAULT_PITCH_ANGLE = 58;
-
-export function spiralParams(total: number): SpiralParams {
-  const layers = Math.max(1, Math.ceil(total / 2));
-  const radiusStep = layers > 1 ? (MAX_RADIUS - BASE_RADIUS) / (layers - 1) : 0;
-  const angularStepDeg = layers > 1 ? Math.min(DEFAULT_PITCH_ANGLE, 230 / (layers - 1)) : 0;
-  return { layers, radiusStep, angularStepDeg };
-}
-
-export interface SpiralPlacement {
-  x: number;
-  y: number;
-  radius: number;
-  angleDeg: number;
-  rotation: number;
-  arm: number;
-  layer: number;
-}
-
-function round(value: number): number {
+function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export function spiralPlacement(index: number, total: number): SpiralPlacement {
-  const params = spiralParams(total);
-  const arm = index % 2;
-  const layer = Math.floor(index / 2);
-  const radius = BASE_RADIUS + layer * params.radiusStep;
-  const start = arm === 0 ? -90 : 90;
-  const angleDeg = start + layer * params.angularStepDeg;
-  const rad = (angleDeg * Math.PI) / 180;
-  const x = SPIRAL_CENTER.x + radius * Math.cos(rad);
-  const y = SPIRAL_CENTER.y + radius * Math.sin(rad);
-  let rotation = angleDeg + 90;
-  if (params.radiusStep > 0) {
-    const dthetaDr = ((params.angularStepDeg * Math.PI) / 180) / params.radiusStep;
-    const dx = Math.cos(rad) - radius * Math.sin(rad) * dthetaDr;
-    const dy = Math.sin(rad) + radius * Math.cos(rad) * dthetaDr;
-    rotation = (Math.atan2(dy, dx) * 180) / Math.PI;
-  }
-  return { x, y, radius, angleDeg, rotation, arm, layer };
+export interface SpiralNodePlacement {
+  index: number;
+  angleDeg: number;
+  x: number;
+  y: number;
+  xStr: string;
+  yStr: string;
 }
 
-/** SVG path for one spiral arm, following the same curve as the constellations. */
-export function spiralArmPath(arm: number, total: number): string {
-  const params = spiralParams(total);
-  const radiusStep = params.radiusStep > 0 ? params.radiusStep : DEFAULT_PITCH_STEP;
-  const angularStepDeg = params.angularStepDeg > 0 ? params.angularStepDeg : DEFAULT_PITCH_ANGLE;
-  const start = arm === 0 ? -90 : arm === 1 ? 90 : 30;
-  const rMin = arm === 2 ? 54 : 26;
-  const rMax = arm === 2 ? 244 : 300;
+/** Node centers are spread evenly around the circle; starts at the top (-90°). */
+export function spiralNodePlacement(index: number, total: number): SpiralNodePlacement {
+  const safeTotal = Math.max(total, 1);
+  const angleDeg = -90 + (360 / safeTotal) * index;
+  const rad = (angleDeg * Math.PI) / 180;
+  const x = round2(SPIRAL_CENTER.x + SPIRAL_NODE_RADIUS * Math.cos(rad));
+  const y = round2(SPIRAL_CENTER.y + SPIRAL_NODE_RADIUS * Math.sin(rad));
+  return {
+    index,
+    angleDeg,
+    x,
+    y,
+    xStr: x.toFixed(2),
+    yStr: y.toFixed(2),
+  };
+}
+
+/**
+ * Spiral arm for one sphere: starts at the glowing core, curls clockwise and
+ * ends exactly at the constellation node center (same rounded coordinates).
+ */
+export function spiralArmPath(index: number, total: number): string {
+  const node = spiralNodePlacement(index, total);
   const points: string[] = [];
-  for (let radius = rMin; radius <= rMax + 0.001; radius += 6) {
-    const angleDeg = start + ((radius - BASE_RADIUS) / radiusStep) * angularStepDeg;
+  for (let step = 0; step <= ARM_SEGMENTS; step += 1) {
+    if (step === ARM_SEGMENTS) {
+      points.push(`L ${node.xStr} ${node.yStr}`);
+      break;
+    }
+    const t = step / ARM_SEGMENTS;
+    const radius = SPIRAL_ARM_START_RADIUS + (SPIRAL_NODE_RADIUS - SPIRAL_ARM_START_RADIUS) * t;
+    const angleDeg = node.angleDeg - SPIRAL_ARM_SWEEP_DEG * (1 - t);
     const rad = (angleDeg * Math.PI) / 180;
-    const x = SPIRAL_CENTER.x + radius * Math.cos(rad);
-    const y = SPIRAL_CENTER.y + radius * Math.sin(rad);
-    points.push(`${points.length === 0 ? 'M' : 'L'} ${round(x)} ${round(y)}`);
+    const x = round2(SPIRAL_CENTER.x + radius * Math.cos(rad));
+    const y = round2(SPIRAL_CENTER.y + radius * Math.sin(rad));
+    points.push(`${step === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
   }
   return points.join(' ');
 }

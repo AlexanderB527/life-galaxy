@@ -110,6 +110,10 @@
   stroke-linejoin: round;
 }
 
+.constellation.is-selected .constellation-label {
+  opacity: 0;
+}
+
 .constellation-root-label {
   font-size: 8px;
   font-weight: 700;
