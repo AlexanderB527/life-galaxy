@@ -255,6 +255,7 @@ export function SpiralGalaxy({
                     className={`constellation${selected ? ' is-selected' : ''}`}
                     data-testid="constellation"
                     data-sphere-id={sphere.id}
+                    data-pattern-index={sphere.patternIndex}
                     role="button"
                     tabIndex={0}
                     aria-label={`Сфера: ${sphere.name}`}
@@ -290,6 +291,7 @@ export function SpiralGalaxy({
                       />
                       <path
                         className="constellation-path"
+                        data-testid="constellation-pattern"
                         d={pattern.path}
                         fill="none"
                         stroke={sphere.color}
@@ -323,7 +325,7 @@ export function SpiralGalaxy({
               })}
 
               {selectedSphere && selectedPlacement && system && (
-                <g className="spiral-system">
+                <g className="spiral-system" data-testid="constellation-system">
                   {system.edges.map((edge) => {
                     const child = nodePositions.get(edge.childId);
                     if (!child) return null;
