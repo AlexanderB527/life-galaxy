@@ -4,6 +4,7 @@ import { toDateKey, validateBackup, type Backup } from '../../domain';
 import { saveBackupJson } from '../../native/backupFiles';
 import { getBrowserStorageInfo, requestPersistentStorage } from '../../persistence/browserStorage';
 import { UpdatePanel } from '../updates/UpdatePanel';
+import { AiAgentsSection } from './AiAgentsSection';
 import { APP_VERSION } from '../updates/version';
 import '../today/daily-ui.css';
 
@@ -387,6 +388,8 @@ export function SettingsPage() {
           ) : null}
         </div>
       </section>
+
+      <AiAgentsSection />
 
       <section className="lg-card daily-stack" data-testid="web-portal-info" aria-labelledby="web-portal-title">
         <h2 id="web-portal-title">Веб-портал в браузере</h2>
