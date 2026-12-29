@@ -54,19 +54,18 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
     }
     let task: Task;
     try {
-      const base = createTask({
+      task = createTask({
         title: title.trim(),
         description: '',
         date,
         goalId: goalId === '' ? null : goalId,
+        sphereId: sphere.id,
       });
-      // Task.sphereId is optional in the domain contract; attached here until createTask accepts it.
-      task = { ...base, sphereId: sphere.id } as Task;
     } catch (error) {
       setErrors([error instanceof Error ? error.message : String(error)]);
       return;
     }
-    const domainErrors = validateTask(task, allGoals);
+    const domainErrors = validateTask(task, allGoals, data?.spheres ?? []);
     if (domainErrors.length > 0) {
       setErrors(domainErrors);
       return;

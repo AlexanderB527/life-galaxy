@@ -16,19 +16,33 @@ interface WheelProps {
   onSelect: (sphereId: string) => void;
 }
 
-function Callout({ sector, selected }: { sector: WheelSector; selected: boolean }) {
+function Callout({
+  sector,
+  selected,
+  onSelect,
+}: {
+  sector: WheelSector;
+  selected: boolean;
+  onSelect: (sphereId: string) => void;
+}) {
   const { sphere } = sector;
   const description = sphere.description.trim();
   return (
-    <div
+    <button
+      type="button"
       className={`wheel-callout${selected ? ' is-selected' : ''}`}
-      data-testid="wheel-callout"
+      data-testid="sphere-callout"
       data-sphere-id={sphere.id}
+      aria-label={`Описание сферы: ${sphere.name}`}
+      aria-pressed={selected}
       style={{ '--wheel-callout-color': sphere.color } as CSSProperties}
+      onClick={() => onSelect(sphere.id)}
     >
-      <span className="wheel-callout-name">{sphere.name}</span>
-      <span className="wheel-callout-desc">{description || 'Описание не задано'}</span>
-    </div>
+      <span className="wheel-callout-inner" data-testid="wheel-callout">
+        <span className="wheel-callout-name">{sphere.name}</span>
+        <span className="wheel-callout-desc">{description || 'Описание не задано'}</span>
+      </span>
+    </button>
   );
 }
 
@@ -44,6 +58,7 @@ export function Wheel({ spheres, selectedId, onSelect }: WheelProps) {
             key={sector.sphere.id}
             sector={sector}
             selected={sector.sphere.id === selectedId}
+            onSelect={onSelect}
           />
         ))}
       </div>
@@ -57,6 +72,7 @@ export function Wheel({ spheres, selectedId, onSelect }: WheelProps) {
         >
           <svg
             className="wheel-svg"
+            data-testid="life-wheel"
             viewBox={`0 0 ${WHEEL_SIZE} ${WHEEL_SIZE}`}
             preserveAspectRatio="xMidYMid meet"
             focusable="false"
@@ -185,6 +201,7 @@ export function Wheel({ spheres, selectedId, onSelect }: WheelProps) {
             key={sector.sphere.id}
             sector={sector}
             selected={sector.sphere.id === selectedId}
+            onSelect={onSelect}
           />
         ))}
       </div>
