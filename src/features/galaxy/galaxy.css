@@ -191,6 +191,10 @@
   gap: 8px;
 }
 
+.sphere-copy-status {
+  margin: 0;
+}
+
 .sphere-panel-title-row {
   display: flex;
   flex-wrap: wrap;

@@ -1,9 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Sphere } from '../../domain';
+import { parseHash } from '../../app/router';
 import { useData } from '../../app/store';
 import { GalaxyMap } from './GalaxyMap';
 import { SphereFormDialog } from './SphereFormDialog';
 import { SpherePanel } from './SpherePanel';
+import {
+  buildGalaxyHash,
+  parseGalaxyHash,
+  resolveGalaxyTarget,
+  type GalaxyTarget,
+} from './hash';
 import './galaxy.css';
 
 type ViewMode = 'map' | 'list';
@@ -11,18 +18,46 @@ type ViewMode = 'map' | 'list';
 export function GalaxyPage() {
   const { data } = useData();
   const [view, setView] = useState<ViewMode>('map');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hashState, setHashState] = useState<GalaxyTarget>(() => parseGalaxyHash(window.location.hash));
   const [showArchived, setShowArchived] = useState(false);
   const [sphereDialog, setSphereDialog] = useState<{ sphere: Sphere | null } | null>(null);
 
+  // Browser Back/Forward and manual hash edits sync the selected sphere/goal.
+  useEffect(() => {
+    const syncFromHash = () => setHashState(parseGalaxyHash(window.location.hash));
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
+  }, []);
+
+  const spheres = data?.spheres ?? [];
+  const allGoals = data?.goals ?? [];
+  const resolved = resolveGalaxyTarget(hashState, spheres, allGoals);
+  const targetSphere = resolved.sphere;
+  const targetGoal = resolved.goal;
+
+  // Invalid or stale ids fall back to the map (or the sphere) and are cleaned from the URL.
+  useEffect(() => {
+    if (!data) return;
+    if (!window.location.hash.includes('?')) return;
+    const clean = buildGalaxyHash(targetSphere, targetGoal);
+    if (window.location.hash !== clean && parseHash(window.location.hash) === 'galaxy') {
+      window.history.replaceState(null, '', clean);
+      setHashState({ sphere: targetSphere, goal: targetGoal });
+    }
+  }, [data, targetSphere, targetGoal]);
+
   if (!data) return null;
 
-  const spheres = data.spheres;
   const activeSpheres = spheres.filter((sphere) => !sphere.archived);
   const archivedSpheres = spheres.filter((sphere) => sphere.archived);
-  const selectedSphere = selectedId
-    ? spheres.find((sphere) => sphere.id === selectedId) ?? null
+  const selectedSphere = targetSphere
+    ? spheres.find((sphere) => sphere.id === targetSphere) ?? null
     : null;
+  const selectedGoalId = selectedSphere ? targetGoal : null;
   const listSpheres = showArchived ? archivedSpheres : activeSpheres;
 
   const goalCounts = new Map<string, number>();
@@ -31,8 +66,21 @@ export function GalaxyPage() {
     goalCounts.set(goal.sphereId, (goalCounts.get(goal.sphereId) ?? 0) + 1);
   }
 
+  function commitTarget(
+    sphereId: string | null,
+    goalId: string | null,
+    mode: 'push' | 'replace' = 'push',
+  ) {
+    const clean = buildGalaxyHash(sphereId, goalId);
+    if (window.location.hash !== clean) {
+      if (mode === 'replace') window.history.replaceState(null, '', clean);
+      else window.history.pushState(null, '', clean);
+    }
+    setHashState({ sphere: sphereId, goal: goalId });
+  }
+
   function handleSelect(sphereId: string) {
-    setSelectedId(sphereId);
+    commitTarget(sphereId, null, 'push');
   }
 
   return (
@@ -88,9 +136,11 @@ export function GalaxyPage() {
           <SpherePanel
             key={selectedSphere.id}
             sphere={selectedSphere}
-            onClose={() => setSelectedId(null)}
+            goalId={selectedGoalId}
+            onSelectGoal={(goalId) => commitTarget(selectedSphere.id, goalId, 'push')}
+            onClose={() => commitTarget(null, null, 'push')}
             onEdit={(sphere) => setSphereDialog({ sphere })}
-            onDeleted={() => setSelectedId(null)}
+            onDeleted={() => commitTarget(null, null, 'replace')}
           />
         )}
 

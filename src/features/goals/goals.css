@@ -54,6 +54,15 @@
   gap: 8px;
 }
 
+.goal-card.is-selected {
+  border-color: rgb(128 183 255 / 60%);
+  box-shadow: 0 0 0 1px rgb(128 183 255 / 45%), 0 12px 30px rgb(0 0 0 / 28%);
+}
+
+.goal-link-status {
+  margin: 0;
+}
+
 .goal-title-wrap {
   flex: 1 1 180px;
   min-width: 0;

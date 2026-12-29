@@ -8,6 +8,8 @@ import './goals.css';
 
 interface GoalsTabProps {
   sphere: Sphere;
+  goalId?: string | null;
+  onSelectGoal?: (goalId: string | null) => void;
 }
 
 function compareGoals(a: Goal, b: Goal): number {
@@ -18,7 +20,7 @@ function compareGoals(a: Goal, b: Goal): number {
   return a.title.localeCompare(b.title);
 }
 
-export function GoalsTab({ sphere }: GoalsTabProps) {
+export function GoalsTab({ sphere, goalId = null, onSelectGoal }: GoalsTabProps) {
   const { data, deleteGoal } = useData();
   const [showArchived, setShowArchived] = useState(false);
   const [formState, setFormState] = useState<{ goal: Goal | null } | null>(null);
@@ -28,9 +30,11 @@ export function GoalsTab({ sphere }: GoalsTabProps) {
   const allGoals = data?.goals ?? [];
   const sphereGoals = allGoals.filter((goal) => goal.sphereId === sphere.id);
   const archivedCount = sphereGoals.filter((goal) => goal.status === 'archived').length;
-  const visibleGoals = showArchived
-    ? sphereGoals
-    : sphereGoals.filter((goal) => goal.status !== 'archived');
+  const selectedGoal = goalId ? sphereGoals.find((goal) => goal.id === goalId) ?? null : null;
+  const visibleGoals =
+    showArchived || selectedGoal?.status === 'archived'
+      ? sphereGoals
+      : sphereGoals.filter((goal) => goal.status !== 'archived');
   const visibleIds = new Set(visibleGoals.map((goal) => goal.id));
 
   const childrenByParent = new Map<string | null, Goal[]>();
@@ -68,6 +72,8 @@ export function GoalsTab({ sphere }: GoalsTabProps) {
         <GoalCard
           goal={goal}
           sphereColor={sphere.color}
+          isSelected={goal.id === goalId}
+          onSelectGoal={onSelectGoal}
           onEdit={(target) => setFormState({ goal: target })}
           onDelete={(target) => setDeleteTarget(target)}
         />

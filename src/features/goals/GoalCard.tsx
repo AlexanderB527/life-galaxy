@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   HORIZON_LABELS,
   computeGoalProgress,
@@ -8,10 +8,14 @@ import {
 } from '../../domain';
 import { useData } from '../../app/store';
 import { GoalMeasurements } from '../measurements/GoalMeasurements';
+import { buildGalaxyHash } from '../galaxy/hash';
+import { copyText } from '../galaxy/clipboard';
 
 interface GoalCardProps {
   goal: Goal;
   sphereColor: string;
+  isSelected?: boolean;
+  onSelectGoal?: (goalId: string | null) => void;
   onEdit: (goal: Goal) => void;
   onDelete: (goal: Goal) => void;
 }
@@ -86,11 +90,57 @@ function StageList({ goal }: { goal: Goal }) {
   );
 }
 
-export function GoalCard({ goal, sphereColor, onEdit, onDelete }: GoalCardProps) {
+export function GoalCard({
+  goal,
+  sphereColor,
+  isSelected = false,
+  onSelectGoal,
+  onEdit,
+  onDelete,
+}: GoalCardProps) {
   const { data, saveItem } = useData();
   const detailsId = useId();
+  const cardRef = useRef<HTMLElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSelected) return;
+    setDetailsOpen(true);
+    const node = cardRef.current;
+    if (!node) return;
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [isSelected]);
+
+  function handleToggleDetails() {
+    const next = !detailsOpen;
+    setDetailsOpen(next);
+    if (next) {
+      if (!isSelected) onSelectGoal?.(goal.id);
+    } else if (isSelected) {
+      onSelectGoal?.(null);
+    }
+  }
+
+  // Clicking the card body selects the goal so its id appears in the deep link;
+  // interactive controls keep their own behavior.
+  function handleCardClick(event: ReactMouseEvent<HTMLElement>) {
+    if (isSelected) return;
+    const target = event.target as HTMLElement | null;
+    if (target && target.closest('button, a, input, select, textarea, label')) return;
+    onSelectGoal?.(goal.id);
+  }
+
+  async function handleCopyLink() {
+    onSelectGoal?.(goal.id);
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}${buildGalaxyHash(goal.sphereId, goal.id)}`;
+    const copied = await copyText(url);
+    setLinkMessage(copied ? 'Ссылка на цель скопирована' : 'Ссылка на цель в адресной строке');
+  }
 
   const progress = computeGoalProgress(goal, data?.measurements ?? []);
   const progressText = progress ? `${Math.round(progress.percent)}%` : 'нет данных';
@@ -109,10 +159,13 @@ export function GoalCard({ goal, sphereColor, onEdit, onDelete }: GoalCardProps)
 
   return (
     <article
-      className="goal-card lg-card-soft"
+      ref={cardRef}
+      className={`goal-card lg-card-soft${isSelected ? ' is-selected' : ''}`}
       data-testid="goal-item"
       data-goal-id={goal.id}
+      data-selected={isSelected ? 'true' : 'false'}
       style={{ borderLeftColor: sphereColor }}
+      onClick={handleCardClick}
     >
       <div className="goal-card-head">
         <div className="goal-title-wrap">
@@ -131,7 +184,7 @@ export function GoalCard({ goal, sphereColor, onEdit, onDelete }: GoalCardProps)
           data-testid="goal-open"
           aria-expanded={detailsOpen}
           aria-controls={detailsId}
-          onClick={() => setDetailsOpen((prev) => !prev)}
+          onClick={handleToggleDetails}
         >
           {detailsOpen ? 'Свернуть' : 'Подробнее'}
         </button>
@@ -186,6 +239,18 @@ export function GoalCard({ goal, sphereColor, onEdit, onDelete }: GoalCardProps)
         </button>
         <button
           type="button"
+          className="lg-btn lg-btn-sm"
+          data-testid="goal-link"
+          aria-label="Ссылка на цель"
+          title="Скопировать ссылку на цель"
+          onClick={() => {
+            void handleCopyLink();
+          }}
+        >
+          Ссылка
+        </button>
+        <button
+          type="button"
           className="lg-btn lg-btn-sm lg-btn-danger"
           data-testid="goal-delete"
           aria-label="Удалить цель"
@@ -194,6 +259,12 @@ export function GoalCard({ goal, sphereColor, onEdit, onDelete }: GoalCardProps)
           Удалить
         </button>
       </div>
+
+      {linkMessage && (
+        <p aria-live="polite" className="lg-small lg-muted goal-link-status">
+          {linkMessage}
+        </p>
+      )}
 
       {detailsOpen && (
         <div data-testid="goal-details" id={detailsId} className="goal-details">

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   computeGoalProgress,
   computeTaskStats,
@@ -9,6 +9,8 @@ import {
 import { useData } from '../../app/store';
 import { GoalsTab } from '../goals/GoalsTab';
 import { ConfirmDialog } from './ConfirmDialog';
+import { buildGalaxyHash } from './hash';
+import { copyText } from './clipboard';
 
 type TabKey = 'goals' | 'tasks' | 'results' | 'notes';
 
@@ -27,6 +29,8 @@ const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
 
 interface SpherePanelProps {
   sphere: Sphere;
+  goalId: string | null;
+  onSelectGoal: (goalId: string | null) => void;
   onClose: () => void;
   onEdit: (sphere: Sphere) => void;
   onDeleted: () => void;
@@ -36,11 +40,33 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function SpherePanel({ sphere, onClose, onEdit, onDeleted }: SpherePanelProps) {
+export function SpherePanel({
+  sphere,
+  goalId,
+  onSelectGoal,
+  onClose,
+  onEdit,
+  onDeleted,
+}: SpherePanelProps) {
   const { data, saveItem, deleteSphere } = useData();
   const [activeTab, setActiveTab] = useState<TabKey>('goals');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (goalId) setActiveTab('goals');
+  }, [goalId]);
+
+  async function handleCopyLink() {
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}${buildGalaxyHash(sphere.id, goalId)}`;
+    const copied = await copyText(url);
+    setCopyMessage(
+      copied
+        ? 'Ссылка скопирована'
+        : 'Не удалось скопировать — скопируйте адрес из строки браузера',
+    );
+  }
 
   const goals = data?.goals ?? [];
   const tasks = data?.tasks ?? [];
@@ -227,6 +253,16 @@ export function SpherePanel({ sphere, onClose, onEdit, onDeleted }: SpherePanelP
           </button>
           <button
             type="button"
+            className="lg-btn lg-btn-sm"
+            data-testid="sphere-copy-link"
+            onClick={() => {
+              void handleCopyLink();
+            }}
+          >
+            Скопировать ссылку
+          </button>
+          <button
+            type="button"
             className="lg-btn lg-btn-sm lg-btn-danger"
             onClick={() => setConfirmOpen(true)}
           >
@@ -234,6 +270,12 @@ export function SpherePanel({ sphere, onClose, onEdit, onDeleted }: SpherePanelP
           </button>
         </div>
       </div>
+
+      {copyMessage && (
+        <p role="status" className="lg-small lg-muted sphere-copy-status">
+          {copyMessage}
+        </p>
+      )}
 
       <div className="sphere-panel-title-row">
         <span className="sphere-dot sphere-dot--lg" style={{ background: sphere.color }} aria-hidden="true" />
@@ -273,7 +315,9 @@ export function SpherePanel({ sphere, onClose, onEdit, onDeleted }: SpherePanelP
         aria-labelledby={`sphere-tab-${activeTab}`}
         className="sphere-tabpanel"
       >
-        {activeTab === 'goals' && <GoalsTab sphere={sphere} />}
+        {activeTab === 'goals' && (
+          <GoalsTab sphere={sphere} goalId={goalId} onSelectGoal={onSelectGoal} />
+        )}
         {activeTab === 'tasks' && renderTasksTab()}
         {activeTab === 'results' && renderResultsTab()}
         {activeTab === 'notes' && renderNotesTab()}
