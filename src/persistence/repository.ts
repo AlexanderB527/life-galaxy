@@ -20,7 +20,7 @@ import type {
   Note,
   Task,
 } from '../domain/types';
-import { createTabSyncSender } from './tabSync';
+import { createTabSyncSender, registerTabSyncSource } from './tabSync';
 
 export interface RepositoryOptions {
   /** Override IndexedDB database name (tests). */
@@ -265,7 +265,7 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
   });
   await ensureSeeded(db);
   const tabSync = createTabSyncSender();
-  return {
+  const repository: Repository = {
     loadAll: () => loadAll(db),
     put: async (collection, item) => {
       await put(db, collection, item);
@@ -298,4 +298,6 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
       tabSync.notify();
     },
   };
+  registerTabSyncSource(repository, tabSync.sourceId);
+  return repository;
 }

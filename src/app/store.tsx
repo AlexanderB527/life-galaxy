@@ -15,7 +15,7 @@ import type {
   ID,
 } from '../domain/types';
 import { createRepository, type Repository } from '../persistence/repository';
-import { subscribeToDataChanges } from '../persistence/tabSync';
+import { getTabSyncSource, subscribeToDataChanges } from '../persistence/tabSync';
 
 export interface StoreValue {
   data: DataSnapshot | null;
@@ -80,17 +80,20 @@ export function DataProvider({
   useEffect(() => {
     if (!repo) return;
     let disposed = false;
-    const unsubscribe = subscribeToDataChanges(() => {
-      if (disposed) return;
-      repo
-        .loadAll()
-        .then((snapshot) => {
-          if (!disposed) setData(snapshot);
-        })
-        .catch(() => {
-          // Background refresh failed; keep the current snapshot.
-        });
-    });
+    const unsubscribe = subscribeToDataChanges(
+      () => {
+        if (disposed) return;
+        repo
+          .loadAll()
+          .then((snapshot) => {
+            if (!disposed) setData(snapshot);
+          })
+          .catch(() => {
+            // Background refresh failed; keep the current snapshot.
+          });
+      },
+      { ignoreSource: getTabSyncSource(repo) },
+    );
     return () => {
       disposed = true;
       unsubscribe();

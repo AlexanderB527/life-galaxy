@@ -1,10 +1,12 @@
-import { nowIso } from '../domain';
+import { newId, nowIso } from '../domain';
 
 export const DATA_CHANNEL_NAME = 'life-galaxy-data';
 export const DATA_STORAGE_KEY = 'life-galaxy-data';
 
 export interface DataChangeMessage {
   type: 'data-changed';
+  /** Identifies the sender (tab/repository instance) so it can ignore its own broadcast. */
+  source: string;
   at: string;
 }
 
@@ -19,20 +21,23 @@ function unrefChannel(channel: ChannelLike): void {
   if (typeof channel.unref === 'function') channel.unref();
 }
 
-function isDataChangeMessage(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { type?: unknown }).type === 'data-changed'
-  );
+function parseDataChangeMessage(value: unknown): DataChangeMessage | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as { type?: unknown; source?: unknown; at?: unknown };
+  if (record.type !== 'data-changed') return null;
+  return {
+    type: 'data-changed',
+    source: typeof record.source === 'string' ? record.source : '',
+    at: typeof record.at === 'string' ? record.at : '',
+  };
 }
 
-function isDataChangePayload(raw: string | null): boolean {
-  if (!raw) return false;
+function parseDataChangePayload(raw: string | null): DataChangeMessage | null {
+  if (!raw) return null;
   try {
-    return isDataChangeMessage(JSON.parse(raw));
+    return parseDataChangeMessage(JSON.parse(raw));
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -46,15 +51,19 @@ function sendStorageFallback(message: DataChangeMessage): void {
 }
 
 export interface TabSyncSender {
+  /** Unique id of this sender, included in every broadcast message. */
+  readonly sourceId: string;
   notify(): void;
 }
 
 /** Broadcasts a "data changed" event to other tabs of the same origin; never throws. */
 export function createTabSyncSender(): TabSyncSender {
+  const sourceId = newId();
   let channel: ChannelLike | null = null;
   return {
+    sourceId,
     notify() {
-      const message: DataChangeMessage = { type: 'data-changed', at: nowIso() };
+      const message: DataChangeMessage = { type: 'data-changed', source: sourceId, at: nowIso() };
       if (typeof BroadcastChannel !== 'undefined') {
         try {
           if (!channel) {
@@ -77,17 +86,43 @@ export function createTabSyncSender(): TabSyncSender {
   };
 }
 
+export interface SubscribeOptions {
+  /** Ignore messages sent by this source (prevents redundant reloads of the sender's own tab). */
+  ignoreSource?: string | null;
+}
+
+const sourceByOwner = new WeakMap<object, string>();
+
+/** Associates a repository instance with its tab-sync source id. */
+export function registerTabSyncSource(owner: object, sourceId: string): void {
+  sourceByOwner.set(owner, sourceId);
+}
+
+export function getTabSyncSource(owner: object): string | undefined {
+  return sourceByOwner.get(owner);
+}
+
 /**
  * Subscribes to same-origin tab data-change events (BroadcastChannel, or a
  * localStorage `storage` event fallback). Returns an unsubscribe function.
  */
-export function subscribeToDataChanges(onChange: () => void): () => void {
+export function subscribeToDataChanges(
+  onChange: () => void,
+  options?: SubscribeOptions,
+): () => void {
+  const ignoreSource = options?.ignoreSource ?? null;
+  const handleMessage = (message: DataChangeMessage | null) => {
+    if (!message) return;
+    if (ignoreSource !== null && message.source === ignoreSource) return;
+    onChange();
+  };
+
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       const channel = new BroadcastChannel(DATA_CHANNEL_NAME) as unknown as ChannelLike;
       unrefChannel(channel);
       channel.onmessage = (event: MessageEvent) => {
-        if (isDataChangeMessage(event.data)) onChange();
+        handleMessage(parseDataChangeMessage(event.data));
       };
       return () => {
         channel.onmessage = null;
@@ -105,7 +140,7 @@ export function subscribeToDataChanges(onChange: () => void): () => void {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     const handler = (event: StorageEvent) => {
       if (event.key !== DATA_STORAGE_KEY) return;
-      if (isDataChangePayload(event.newValue)) onChange();
+      handleMessage(parseDataChangePayload(event.newValue));
     };
     window.addEventListener('storage', handler);
     return () => {

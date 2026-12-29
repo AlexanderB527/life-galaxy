@@ -7,6 +7,7 @@ import {
   DATA_CHANNEL_NAME,
   DATA_STORAGE_KEY,
   createTabSyncSender,
+  getTabSyncSource,
   subscribeToDataChanges,
 } from './tabSync';
 
@@ -132,6 +133,33 @@ describe('tab sync via BroadcastChannel', () => {
     unsubscribe();
     sender.notify();
     expect(calls).toBe(3);
+  });
+
+  it('can ignore its own broadcasts while still receiving other sources', () => {
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    const senderA = createTabSyncSender();
+    const senderB = createTabSyncSender();
+    expect(senderA.sourceId).not.toBe(senderB.sourceId);
+
+    let calls = 0;
+    const unsubscribe = subscribeToDataChanges(
+      () => {
+        calls += 1;
+      },
+      { ignoreSource: senderA.sourceId },
+    );
+
+    senderA.notify();
+    expect(calls).toBe(0);
+    senderB.notify();
+    expect(calls).toBe(1);
+
+    const rawChannel = new BroadcastChannel(DATA_CHANNEL_NAME);
+    rawChannel.postMessage({ type: 'data-changed' });
+    expect(calls).toBe(2);
+
+    unsubscribe();
+    rawChannel.close();
   });
 
   it('degrades to a safe no-op when no sync APIs exist', () => {
@@ -315,5 +343,41 @@ describe('repository tab-sync notifications', () => {
       true,
     );
     listener.close();
+  });
+
+  it('exposes a repository source id so its own tab can ignore its broadcasts', async () => {
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    const dbName = `life-galaxy-sync-own-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const repo = await createRepository({ dbName });
+    const sourceId = getTabSyncSource(repo);
+    expect(typeof sourceId).toBe('string');
+    expect((sourceId ?? '').length).toBeGreaterThan(0);
+
+    let calls = 0;
+    const unsubscribe = subscribeToDataChanges(
+      () => {
+        calls += 1;
+      },
+      { ignoreSource: sourceId },
+    );
+
+    const sphere: Sphere = {
+      id: 's-own',
+      name: 'Своя сфера',
+      description: '',
+      color: '#80b7ff',
+      patternIndex: 0,
+      archived: false,
+      createdAt: T0,
+      updatedAt: T0,
+    };
+    await repo.put('spheres', sphere);
+    expect(calls).toBe(0);
+
+    const otherRepo = await createRepository({ dbName: `${dbName}-other` });
+    await otherRepo.put('spheres', { ...sphere, id: 's-other' });
+    expect(calls).toBe(1);
+
+    unsubscribe();
   });
 });
