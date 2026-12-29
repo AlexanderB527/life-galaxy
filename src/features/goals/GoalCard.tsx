@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useId, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   HORIZON_LABELS,
   computeGoalProgress,
@@ -100,20 +100,12 @@ export function GoalCard({
 }: GoalCardProps) {
   const { data, saveItem } = useData();
   const detailsId = useId();
-  const cardRef = useRef<HTMLElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isSelected) return;
-    setDetailsOpen(true);
-    const node = cardRef.current;
-    if (!node) return;
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    node.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+    if (isSelected) setDetailsOpen(true);
   }, [isSelected]);
 
   function handleToggleDetails() {
@@ -159,7 +151,6 @@ export function GoalCard({
 
   return (
     <article
-      ref={cardRef}
       className={`goal-card lg-card-soft${isSelected ? ' is-selected' : ''}`}
       data-testid="goal-item"
       data-goal-id={goal.id}

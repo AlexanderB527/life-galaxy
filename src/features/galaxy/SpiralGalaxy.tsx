@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Goal, Sphere } from '../../domain';
 import {
   CONSTELLATION_BASE_SCALE,
@@ -68,6 +68,14 @@ export function SpiralGalaxy({
   onSelectGoal,
 }: SpiralGalaxyProps) {
   const [nodeDialog, setNodeDialog] = useState<{ parent: Goal | null } | null>(null);
+  const prevSphereRef = useRef<string | null | undefined>(undefined);
+  // Animate only when the selected sphere changes; goal changes inside the zoomed
+  // system snap to the recalculated bbox immediately so new stars are never transiently clipped.
+  const animateZoom =
+    prevSphereRef.current !== undefined && prevSphereRef.current !== selectedSphereId;
+  useEffect(() => {
+    prevSphereRef.current = selectedSphereId;
+  }, [selectedSphereId]);
 
   const total = spheres.length;
   const placements = spheres.map((sphere, index) => ({
@@ -165,7 +173,7 @@ export function SpiralGalaxy({
             <g
               className="spiral-zoom-layer"
               data-zoom-scale={zoom.scale.toFixed(3)}
-              style={{ transform: zoomTransform }}
+              style={{ transform: zoomTransform, transition: animateZoom ? undefined : 'none' }}
             >
               <g className="spiral-arms" aria-hidden="true">
                 {ORBIT_RADII.map((radius) => (
