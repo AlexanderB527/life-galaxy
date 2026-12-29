@@ -63,14 +63,18 @@ test.describe('v2.0: независимая проверка MCP-сервера 
     try {
       ({ client } = await startClient(dataPath));
       const tools = (await client.listTools()).tools.map((tool) => tool.name);
-      for (const expected of [
-        'get_overview', 'get_state', 'list_spheres', 'list_goals', 'list_tasks', 'list_habits',
-        'list_notes', 'quarter_review', 'create_sphere', 'create_goal', 'add_measurement',
-        'create_task', 'set_task_status', 'reschedule_task', 'create_habit', 'set_habit_mode',
-        'set_habit_mark', 'create_note', 'update_goal', 'delete_goal', 'import_state',
-      ]) {
-        expect(tools, `tool ${expected}`).toContain(expected);
-      }
+      const expectedTools = [
+        'get_overview', 'get_state', 'list_spheres', 'list_goals', 'list_measurements', 'list_tasks',
+        'list_habits', 'get_habit_day', 'list_notes', 'quarter_review',
+        'create_sphere', 'update_sphere', 'archive_sphere', 'delete_sphere',
+        'create_goal', 'update_goal', 'delete_goal',
+        'add_measurement', 'update_measurement', 'delete_measurement',
+        'create_task', 'set_task_status', 'reschedule_task', 'delete_task',
+        'create_habit', 'update_habit', 'delete_habit', 'set_habit_mode', 'set_habit_mark',
+        'create_note', 'update_note', 'delete_note', 'import_state',
+      ];
+      expect(tools.length, 'exactly 33 MCP tools').toBe(33);
+      expect([...tools].sort()).toEqual([...expectedTools].sort());
       // fresh seed: 6 spheres
       const overview0 = asObj((await call(client, 'get_overview', { date: '2026-12-15' })).json);
       const spheres0 = overview0.spheres as Array<Record<string, unknown>>;
@@ -90,11 +94,19 @@ test.describe('v2.0: независимая проверка MCP-сервера 
       })).json);
       const goalId = String(goal.id);
       expect(goal.horizon).toBe('year');
-      const child = asObj((await call(client, 'create_goal', { title: 'QA подцель MCP', parentId: goalId })).json);
+      const child = asObj(
+        (await call(client, 'create_goal', { title: 'QA подцель MCP', sphereId, parentId: goalId })).json,
+      );
       expect(child.horizon).toBe('quarter');
       expect(child.parentId).toBe(goalId);
 
-      await call(client, 'add_measurement', { goalId, value: 90, measuredOn: '2026-12-10', comment: 'Замер QA' });
+      const measurement = asObj(
+        (await call(client, 'add_measurement', { goalId, value: 90, measuredOn: '2026-12-10', comment: 'Замер QA' })).json,
+      );
+      expect(measurement.goalId).toBe(goalId);
+      const measurements = (await call(client, 'list_measurements', { goalId })).json as Array<Record<string, unknown>>;
+      expect(measurements.length).toBe(1);
+      expect(measurements[0].value).toBe(90);
       const overview1 = asObj((await call(client, 'get_overview', { date: '2026-12-15' })).json);
       const goalView = (overview1.goals as Array<Record<string, unknown>>).find((g) => g.id === goalId)!;
       expect(goalView.progress).toBe(50);
@@ -102,17 +114,25 @@ test.describe('v2.0: независимая проверка MCP-сервера 
 
       const task = asObj((await call(client, 'create_task', { title: 'QA задача MCP', date: '2026-12-15', goalId })).json);
       const taskId = String(task.id);
-      expect(task.sphereId ?? task.goalId).toBeTruthy();
-      const done = asObj((await call(client, 'set_task_status', { id: taskId, status: 'done' })).json);
+      expect(task.sphereId).toBe(sphereId);
+      expect(task.goalId).toBe(goalId);
+      const doneRes = await call(client, 'set_task_status', { id: taskId, status: 'done' });
+      expect(doneRes.isError, doneRes.text).toBe(false);
+      const done = asObj(doneRes.json);
       expect(done.status).toBe('done');
+      // В квартале пока 2 активные задачи (1 done + 1 planned) → 50%.
       await call(client, 'create_task', { title: 'QA задача 2 MCP', date: '2026-12-15', sphereId });
+      const review = asObj((await call(client, 'quarter_review', { year: 2026, quarter: 4 })).json);
+      const reviewStats = review.taskStats as Record<string, unknown>;
+      expect(reviewStats.done).toBe(1);
+      expect(reviewStats.planned).toBe(1);
+      expect(reviewStats.active).toBe(2);
+      expect(reviewStats.percent).toBe(50);
+      expect((review.goals as Array<Record<string, unknown>>).some((g) => g.id === goalId && g.progress === 50)).toBe(true);
+
       const moved = asObj((await call(client, 'create_task', { title: 'QA перенос MCP', date: '2026-12-15' })).json);
       const rescheduled = asObj((await call(client, 'reschedule_task', { id: String(moved.id), date: '2026-12-16' })).json);
       expect(rescheduled.date).toBe('2026-12-16');
-      const review = asObj((await call(client, 'quarter_review', { year: 2026, quarter: 4 })).json);
-      expect((review.taskStats as Record<string, unknown>).done).toBe(1);
-      expect((review.taskStats as Record<string, unknown>).percent).toBe(50);
-      expect((review.goals as Array<Record<string, unknown>>).some((g) => g.id === goalId && g.progress === 50)).toBe(true);
 
       const habit = asObj((await call(client, 'create_habit', { name: 'QA привычка MCP', modes: ['standard'] })).json);
       const habitId = String(habit.id);
@@ -122,7 +142,7 @@ test.describe('v2.0: независимая проверка MCP-сервера 
 
       const note = asObj((await call(client, 'create_note', { title: 'QA заметка MCP', body: 'Текст заметки QA', goalId })).json);
       const noteId = String(note.id);
-      const notes = (await call(client, 'list_notes', { query: 'заметка qa' })).json as Array<Record<string, unknown>>;
+      const notes = (await call(client, 'list_notes', { query: 'заметка' })).json as Array<Record<string, unknown>>;
       expect(notes.map((n) => n.id)).toContain(noteId);
       const updatedNote = asObj((await call(client, 'update_note', { id: noteId, body: 'Обновлённый текст QA' })).json);
       expect(updatedNote.body).toBe('Обновлённый текст QA');

@@ -1,9 +1,9 @@
-# Веб-портал Life Galaxy — отчёт QA (v1.2–v1.8)
+# Веб-портал Life Galaxy — отчёт QA (v1.2–v2.0)
 
-Дата проверки: **2026-12-29, 20:44–23:58 (Europe/Moscow, UTC+3)** (первичный портальный прогон v1.2 20:44–20:59; v1.3 21:52–21:56; v1.4 22:12–22:16; v1.5/v1.6 22:47–22:51; v1.7 23:26–23:31; финальный полный прогон v1.8 «центр — только галактика/созвездие, форма цели поверх» — 23:53–23:58, app 0.2.0, все портальные тесты зелёные)  
+Дата проверки: **2026-12-30, 00:16–00:23 (Europe/Moscow, UTC+3)** — финальный полный прогон v2.0 (AI-агенты: MCP/CLI/мост в Настройках), app 0.2.0, HEAD `a2363d4`, все портальные тесты зелёные (ранее: v1.2 20:44–20:59; v1.3 21:52–21:56; v1.4 22:12–22:16; v1.5/v1.6 22:47–22:51; v1.7 23:26–23:31; v1.8 23:53–23:58; 2026-12-29)  
 Статус: **PASS (локальная верификация)** — веб-портал (root + GitHub Pages subpath `/life-galaxy/`),
 deep links, история браузера, синхронизация вкладок одного браузера, блок «Веб-портал в браузере»
-и полный регресс desktop 1440×900 + mobile 390×844 прошли на production-сборке v1.8.
+и полный регресс desktop 1440×900 + mobile 390×844 прошли на production-сборке v2.0 (96 tests: 93 passed, 3 skipped, 0 failed).
 Онлайн-деплой из QA-сессии не выполнялся; **позже Lead задеплоил и проверил публичный URL** (см. раздел
 «Проверка живого GitHub Pages» ниже): на момент проверки live работала версия v1.3 (workflow run `52589242990` — success,
 `https://alexanderb527.github.io/life-galaxy/` отдаёт колесо сфер, HTTP 200, ассеты/манифест/SW под `/life-galaxy/`).
@@ -152,6 +152,10 @@ npx playwright test --workers=1
   `goal-form` поверх созвездия с `goal-form-progress`; deep link с `goal` форму не открывает и открывает зум/выделение.
   Портальные тесты 12/13/14/15 перепроверены в финальном прогоне 88 тестов (86 passed / 2 skipped / 0 failed, сборка 23:46);
   портальных дефектов нет.
+- v2.0: в Настройках добавлена секция «AI-агенты» (`ai-agents-section`) с живым файл-мостом (mock File System Access в
+  `20-ai-agents.spec.ts`) и fallback на экспорт/импорт JSON; портальные тесты 12/13/14/15 перепроверены в полном прогоне
+  96 тестов (93 passed / 3 skipped / 0 failed, сборка 00:16); портальных дефектов нет. Найдены 2 неблокирующих замечания
+  (CLI `--help`, однократная нормализующая перезапись файла после импорта) — детали в `reports/ai-agents.md`.
 
 ## Ограничения
 
@@ -159,9 +163,9 @@ npx playwright test --workers=1
   выполняет workflow после push Lead; локально проверена идентичная subpath-сборка (уже со спиральной галактикой v1.8) и
   конфигурация workflow. Lead задеплоил и проверил живой v1.3 (run `52589242990`, колесо с 8 секторами); скриншот
   `desktop-portal-live-pages.png` в `reports/screenshots/` относится к v1.3 (до спирали) и сохранён как исторический.
-  Онлайн-деплой v1.4–v1.8 и новый live-скриншот — после редеплоя Lead (Pages обновится после пуша).
-  Отдельный поток AI-агентов (v2.0: `agent/**`, `SettingsPage`/`AiAgentsSection`), начавшийся в рабочем дереве после 23:54,
-  в этот прогон не входит.
+  Онлайн-деплой v1.4–v2.0 и новый live-скриншот — после редеплоя Lead (Pages обновится после пуша).
+  Поток AI-агентов (v2.0: `agent/**`, `SettingsPage`/`AiAgentsSection`) проверен в финальном прогоне 2026-12-30
+  (`reports/ai-agents.md`, `20-ai-agents.spec.ts`, `21-mcp-server.spec.ts`), но на онлайн GitHub Pages v2.0 QA не проверял.
 - **Постоянное хранилище**: успешный grant `navigator.storage.persist()` в Playwright-контексте не воспроизводится;
   проверены кнопка/статус и ветка отказа. Ручная проверка в обычном Chrome — по желанию.
 - **BroadcastChannel**: синхронизация вкладок проверена в Chromium; fallback `storage`-событие — unit-тесты core.
@@ -172,7 +176,7 @@ npx playwright test --workers=1
 
 - Тесты: `tests/e2e/12-web-portal-deeplinks.spec.ts`, `13-tab-sync.spec.ts`, `14-web-portal-settings.spec.ts`,
   `15-pages-subpath.spec.ts`; общие помощники дополнены в `tests/e2e/helpers.ts` (`hashParams`, `expectActivePeriod`).
-- Скриншоты (свежая production-сборка v1.8, `reports/screenshots/`, всего 61 PNG: 60 автоматических + 1 внешний live-скриншот v1.3 от Lead):
+- Скриншоты (свежая production-сборка v2.0, `reports/screenshots/`, всего 65 PNG: 64 автоматических + 1 внешний live-скриншот v1.3 от Lead; новые v2.0: `desktop-ai-agents-section.png`, `desktop-ai-agents-connected.png`, `mobile-ai-agents-section.png`, `mobile-ai-agents-connected.png`; остальные — v1.8):
   - портальные: `desktop-portal-galaxy-goal-deeplink.png`, `mobile-portal-galaxy-goal-deeplink.png`
     (показывают спираль 6 сфер + зум выбранного созвездия/цели на всю ширину с backdrop, без постоянной панели/popover),
     `desktop-portal-today-week-deeplink.png`, `mobile-portal-today-week-deeplink.png`, `desktop-settings-web-portal.png`,

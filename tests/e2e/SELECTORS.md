@@ -236,7 +236,7 @@ match a selector, tell QA so the test (not the contract silently) is updated.
     `goal-add-subgoal`, `node-goal-form`, `wheel-task-add`, `quick-task-form`, `sphere-panel`), backdrop, no callouts, 6 spheres,
     arms, deep links/Back/Forward, or list toggle.
 
-## v1.8 — центр только галактика/созвездие; «О сфере» оверлей; форма цели поверх созвездия (current)
+## v1.8 — центр только галактика/созвездие; «О сфере» оверлей; форма цели поверх созвездия
 
 - **No persistent panel/cards in Galaxy center**: `data-testid="sphere-panel"` is NOT rendered next to the map; no
   `goal-popover`; no `node-goal-form`; `.spiral-view.has-panel` is not used — spiral/constellation is full width.
@@ -269,3 +269,53 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 - **Preserved**: main-map `constellation-star`/`constellation-branch` (real edges only, live updates), hit area ≥44px,
   6 spheres/arms/patterns/backdrop, no callouts, quick task (`wheel-task-add` → `quick-task-form`, `Задача добавлена…`
   `role=status` or overlay Tasks tab), `Галактика`/`Список`, deep links/Back/Forward, list/archive/delete.
+
+## v2.0 — AI-агенты: секция в Настройках и живой файл-мост (current)
+
+- **Section** `data-testid="ai-agents-section"` on `#/settings` (`<section>` with heading `AI-агенты`, `<h2>`):
+  - Text mentions `MCP`, `npm run mcp`, `data/life-galaxy.json`, `LIFE_GALAXY_DATA`, local-only integration (no cloud/network:
+    «не отправляется в интернет», «не синхронизируется»), CLI hint `npm run agent -- --help`; must not contain `NaN`/`undefined`.
+  - Fallback export/import remains the existing settings controls: `backup-export` and `backup-import-input`.
+  - Sub-heading «Живой файл-мост»: Chrome/Edge desktop only, File System Access API.
+- **Connect button** `data-testid="agent-file-connect"` («Подключить файл агента»):
+  - supported = `typeof window.showOpenFilePicker === 'function'`. When unsupported: button is rendered `disabled` and
+    `data-testid="agent-bridge-unsupported"` is visible with text mentioning `Chrome/Edge`, `Android`, and `экспорт/импорт`
+    (export/import JSON fallback). When supported, the unsupported note is absent; button disabled while busy/connected/pending.
+  - Calls `window.showOpenFilePicker({ multiple:false, types:[{ description:'Life Galaxy JSON', accept:{'application/json':['.json']} }] })`.
+- **Mock contract for e2e** (`tests/e2e/20-ai-agents.spec.ts`, installed via `page.addInitScript`):
+  `window.showOpenFilePicker` returns `[{ kind:'file', name, getFile(): Promise<{ name, text(): Promise<string> }>,
+  createWritable(): Promise<{ write(data: string|Blob): Promise<void>, close(): Promise<void> }>,
+  queryPermission(): Promise<'granted'>, requestPermission(): Promise<'granted'> }]`; file content is held in memory on
+  `window.__agentMock` (`content`, `writes`, `pickerCalls`), so tests can read/write it to simulate an external agent.
+  (The mock handle has functions and is not cloneable into IndexedDB; `saveAgentHandle` returns false silently.)
+- **Empty/new file on connect**: writes the current app backup (pretty JSON, `format:'life-galaxy-backup'`, `schemaVersion:1`,
+  `data` with 6 default spheres) via `createWritable().write/close`, marks bridge connected; status
+  `data-testid="agent-bridge-status"` becomes `role="status"`, text `Файл подключён: <file> · синхронизировано <HH:MM:SS>`.
+  Then `agent-file-disconnect` («Отключить») is visible and `agent-file-connect` is disabled.
+- **Existing valid file on connect**: shows `data-testid="agent-file-confirm"` (`role="dialog"`, «Загрузить данные из файла?»,
+  file name, warning that browser data will be replaced):
+  - `data-testid="agent-file-confirm-no"` («Отмена»): pending cleared, browser data unchanged, not connected, file untouched;
+    status `role="status"` contains `отменена`.
+  - `data-testid="agent-file-confirm-yes"` («Загрузить из файла»): `importBackup` replaces app data with file data, saves handle,
+    connected; status contains `Загружено из файла: <file>` and `Файл подключён: <file> · синхронизировано …`.
+  - Invalid existing file: no confirmation; `agent-bridge-status` becomes `role="alert"` («Файл не является корректным бэкапом
+    Life Galaxy: … Данные в браузере не изменены»).
+- **Bidirectional sync** (connected):
+  - Local data changes (note/task/etc., even on another route) → debounced write (`AGENT_SYNC_DEBOUNCE_MS=400`) of pretty
+    backup JSON into the connected file; no write if data fingerprint unchanged.
+  - External file change → read by poll (`AGENT_READ_POLL_MS=1500`, skipped when document hidden) and on `window` `focus` /
+    `visibilitychange` (visible). Valid backup → `importBackup` (UI/IndexedDB update without leaving current route), status
+    `role="status"` contains `Изменения из файла загружены: <file>` and `Файл подключён…`; no write loop.
+  - Invalid external JSON/backup → `agent-bridge-status` becomes `role="alert"` with text `Файл агента содержит некорректные
+    данные: … Данные в приложении не изменены, файл не перезаписан.`; app data unchanged, file not overwritten (also while a
+    local mutation happens during the invalid state).
+- **Disconnect** `data-testid="agent-file-disconnect"`: stops timers/subscriptions, clears stored handle, removes the button,
+  re-enables `agent-file-connect`, status `role="status"`: `Файл агента отключён. Синхронизация остановлена, файл не изменён.`
+  After disconnect: external file changes are not imported and local changes are not written to the file.
+- **No external network requests** during any of these scenarios (`monitorNetwork` + `assertLocalNetworkOnly`); no horizontal
+  overflow on desktop 1440×900 and mobile 390×844; screenshots `desktop-ai-agents-section.png`,
+  `desktop-ai-agents-connected.png`, `mobile-ai-agents-section.png`, `mobile-ai-agents-connected.png`.
+- **MCP/CLI (not Playwright browser UI)**: `tests/e2e/21-mcp-server.spec.ts` launches
+  `node node_modules/tsx/dist/cli.mjs agent/mcp-server.ts` via `StdioClientTransport` with temp `LIFE_GALAXY_DATA` (desktop-only;
+  skipped on mobile). 33 tools (see `reports/ai-agents.md`); `get_overview`, `get_state`, `quarter_review`, CRUD tools,
+  invalid input → `isError:true` with unchanged file, restart persistence. MCP protocol is JSON-RPC over stdio (no stdout noise).

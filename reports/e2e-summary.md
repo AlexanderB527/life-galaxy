@@ -1,15 +1,12 @@
 # E2E summary — Life Galaxy (QA)
 
-Дата финального прогона: **2026-12-29, 23:53–23:58 (Europe/Moscow, UTC+3)** (v1.8: центр — только галактика/созвездие, форма цели поверх, app version 0.2.0)  
+Дата финального прогона: **2026-12-30, 00:16–00:23 (Europe/Moscow, UTC+3)** (v2.0: AI-агенты — MCP-сервер, файл данных, CLI, секция «AI-агенты» и живой файл-мост; app version 0.2.0; HEAD `a2363d4`)  
 Статус: **full e2e suite PASS** на production-сборке (desktop 1440×900 + mobile 390×844),
-включая **v1.8**: в центре «Галактики» нет постоянной панели/карточек целей и попапа; панель сферы — в модальном
-оверлее «О сфере» (`sphere-panel-open` → `sphere-overlay`), компактный тулбар (`sphere-back`, `wheel-task-add`,
-`sphere-panel-open`); клик по звезде цели на карте/в зуме открывает полную модальную форму `goal-form` с предзаполненными
-полями и `goal-form-progress` (50% / нет данных / перевыполнена); `root-add-goal`/`goal-add-subgoal` открывают ту же
-форму в режиме создания (quarter→month→week→day); сохранены 6 сфер, рукава, оригинальные дизайны 0–6, звёзды/ветки на
-карте, hit-area ≥44px, backdrop, quick task, deep links, «Галактика»/«Список», а также портал v1.2 и регресс v1.3–v1.7.
-Проверено на v1.8-сборке 23:46 (исходники 23:40:14); после 23:54 в рабочем дереве начался отдельный поток AI-агентов
-(`SettingsPage`/`agent*`), не входящий в этот прогон. QA git-команды не выполнял. Детали портала — в `reports/web-portal.md`.
+включая **v2.0**: независимая MCP stdio проверка (33 инструмента, CRUD-цепочка, прогресс 50%, quarter_review, ошибки без порчи
+файла, рестарт) и e2e секции «AI-агенты» + живого моста с mock `showOpenFilePicker` (пустой файл → запись бэкапа, локальные
+изменения → файл, внешнее изменение → приложение, невалидный JSON → alert без перезаписи, подтверждение/отмена загрузки,
+отключение); плюс регресс v1.3–v1.8 (спираль 6 сфер, оверлей «О сфере», форма цели поверх созвездия, звёзды/ветки, deep links,
+портал v1.2). Детали AI-агентов — `reports/ai-agents.md`; портала — `reports/web-portal.md`.
 APK/обновление на физических Android-устройствах **не проверялись** (см. `reports/android-manual-checklist.md`).
 
 ## Окружение и команды
@@ -28,11 +25,11 @@ APK/обновление на физических Android-устройства�
 
 | Команда | Результат |
 |---|---|
-| `npm run build` | **PASS** (v1.8, 23:46) — `tsc --noEmit` + `vite build`, PWA precache 15 entries (447.77 KiB), сгенерированы `dist/sw.js`, `dist/manifest.webmanifest`; ассеты `index-26JNf_-G.js`, `index-CSwHrpFV.css`, `web-*.js` (root `dist/` для preview/Capacitor). |
-| `npm test` | **PASS** (23:46) — Vitest 4.1.12: 12 test files, **119 tests passed** (3.12s; core wheel/v1.5-migration, browserStorage, tabSync и др.). |
+| `npm run build` | **PASS** (v2.0, 00:16) — `tsc --noEmit` + `vite build`, PWA precache 15 entries (463.42 KiB), сгенерированы `dist/sw.js`, `dist/manifest.webmanifest`; ассеты `index-5UDPqT-B.js`, `index-CSwHrpFV.css`, `web-*.js` (root `dist/` для preview/Capacitor). |
+| `npm test` | **PASS** (17 test files, **150 tests passed**, 11.86s; Vitest 4.1.12: core/domain, persistence, agent/** MCP/FileStore/CLI-тесты и др.). |
 | `npm run typecheck` | **PASS** (отдельно и в составе `npm run build`; `tsc --noEmit` покрывает `src`, `tests`, `playwright.config.ts`). |
-| `npx playwright test --workers=1 --reporter=list` | **PASS** — 88 tests: **86 passed, 2 skipped, 0 failed** (4.9 min), последовательно. Skipped — статические repo-privacy тесты в mobile-проекте (выполняются один раз в desktop-chrome по дизайну). |
-| Subpath-сборка `/life-galaxy/` (внутри `15-pages-subpath.spec.ts`) | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` + preview под `/life-galaxy/`; manifest/SW/offline/активы под subpath, desktop+mobile (включая спираль v1.5–v1.7). |
+| `npx playwright test --workers=1 --reporter=list` | **PASS** — 96 tests: **93 passed, 3 skipped, 0 failed** (5.4 min), последовательно: desktop 48 passed; mobile 45 passed + 3 skipped. Skipped — `21-mcp-server.spec.ts` в mobile (MCP stdio проверяется один раз в desktop) и 2 статических repo-privacy теста в mobile (по дизайну). |
+| Subpath-сборка `/life-galaxy/` (внутри `15-pages-subpath.spec.ts`) | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` + preview под `/life-galaxy/`; manifest/SW/offline/активы под subpath, desktop+mobile (включая спираль v1.5–v1.8). |
 
 Пост-репортная полировка ui-galaxy (HEAD `d2d8e6e`: `life-wheel` на SVG, кликабельные `sphere-callout` с вложенным `wheel-callout`, типизированный `createTask/validateTask` в QuickTaskDialog) уже входила в исходники сборки 21:51 (файлы от 21:38; повторная сборка даёт идентичные хеши `index-DPDFFCGu.js`/`index-Wkfk50ZV.css`). После коммита дополнительно прогнаны затронутые `01/08/12/16` на свежей сборке: **22/22 passed** (desktop+mobile, 49.8s).
 
@@ -139,12 +136,27 @@ npx playwright test --workers=1
 
 Дефектов продукта в v1.8 финальном прогоне не выявлено. Тестовые адаптации: `helpers.openSphere` теперь выбирает сферу в списке и открывает `sphere-overlay` (возвращает `sphere-panel`), добавлены `openSphereOverlay`/`closeSphereOverlay`; тесты, уходившие по nav после работы с панелью, закрывают оверлей; `confirmDelete` предпочитает верхний `[role=alertdialog]` (подтверждение поверх открытого `sphere-overlay`); 17/18/19 переведены с `node-goal-form`/`goal-popover` на `goal-form` + `goal-form-progress` (проверка перевыполнения добавлена в 19).
 
+## v2.0: AI-агенты — MCP-сервер (stdio), файл данных, CLI, живой мост в Настройках (финальный прогон)
+
+| Область | Статус | Тесты |
+|---|---|---|
+| MCP stdio независимо (временный `LIFE_GALAXY_DATA`, реальный процесс через `@modelcontextprotocol/sdk` Client+StdioClientTransport): `initialize`; `tools/list` — ровно 33 инструмента (полный набор); fresh-профиль 6 сфер; сфера → цель (100→80, decrease, year) → подцель (quarter) → измерение 90 → `get_overview` прогресс **50%**; `list_measurements`; задача с goalId → `sphereId` из цели → done; `quarter_review(2026,4)` done=1/planned=1/active=2/**50%**; перенос задачи на 2026-12-16; привычка + режим дня + отметка; заметка + поиск + обновление; невалидные вызовы (7 шт.) → `isError` и файл побайтно не изменён; `update_goal`/`archive_sphere`; рестарт сервера видит сохранённые данные; каскадное удаление goal/task/note/habit | **PASS** | `21-mcp-server.spec.ts` (1 × desktop; mobile skipped by design) |
+| Секция «AI-агенты» в Настройках (desktop+mobile): `ai-agents-section` видим, текст про MCP (`npm run mcp`), `data/life-galaxy.json`, `LIFE_GALAXY_DATA`, локальность без облака/сети, без NaN/undefined; fallback `backup-export`/`backup-import-input`; без `showOpenFilePicker` — `agent-file-connect` disabled, `agent-bridge-unsupported` с пояснением Chrome/Edge/Android/экспорт-импорт, статус «не подключён»; нет внешних сетевых запросов; без overflow | **PASS** | `20-ai-agents.spec.ts` (1 × 2) |
+| Живой мост (mock `showOpenFilePicker` + fake handle в `addInitScript`): подключение пустого файла → записан текущий бэкап (`format`, `schemaVersion:1`, 6 стартовых сфер), статус «Файл подключён: agent-data.json · синхронизировано…»; локальная заметка → через debounce попадает в файл; внешняя валидная заметка в файле → подхватывается по poll без захода в Настройки (видна на «Заметках» и в IndexedDB), статус «Изменения из файла загружены…», цикла запись↔чтение нет; невалидный JSON → `agent-bridge-status` role=alert («некорректные данные… данные не изменены, файл не перезаписан»), данные и файл не изменены, локальная заметка при ошибке файл не перезаписывает; «Отключить» → синхронизация в обе стороны остановлена, файл не изменён | **PASS** | `20-ai-agents.spec.ts` (1 × 2) |
+| Подключение существующего валидного файла (desktop+mobile): `agent-file-confirm` с именем файла; «Отмена» → данные браузера и файл не изменены, подключения нет; «Загрузить из файла» → данные заменены данными файла (IndexedDB + UI «Заметки»), статус «Загружено из файла… Файл подключён…»; скриншоты секции и подключённого моста | **PASS** | `20-ai-agents.spec.ts` (1 × 2) |
+| Регресс v1.8 и ранее: 01–19, 11, 13–16, smoke, repo-privacy (desktop) — без изменений app-кода | **PASS** | все спеки |
+
+Наблюдения v2.0 (не блокируют приёмку, детали — `reports/ai-agents.md`):
+1. `npm run agent -- --help` завершается ошибкой «Не указана команда» (в `agent/cli.ts` проверка отсутствия позиционной команды стоит раньше `--help`); рабочий вариант — `npm run agent -- help`; подсказка в `AiAgentsSection.tsx` ссылается на `--help`. Передано Lead.
+2. После импорта внешнего валидного файла мост может один раз перезаписать файл нормализованным экспортом (порядок массивов в `data` может отличаться); цикла нет — далее файл и счётчик записей стабильны. В тесте ожидание стабилизации учтено.
+3. Черновик `21-mcp-server.spec.ts` доработан под контракт (подцель требует `sphereId`; `list_measurements` — массив; `quarter_review` 50% на 2 активных задачах; поиск заметок — подстрока).
+
 ## Артефакты
 
-- Тесты: `tests/e2e/**` (21 spec-файл + `helpers.ts` + `fixtures/original-constellations.ts`), контракт селекторов `tests/e2e/SELECTORS.md` (разделы v1.3–v1.8).
+- Тесты: `tests/e2e/**` (23 spec-файла + `helpers.ts` + `fixtures/original-constellations.ts`), контракт селекторов `tests/e2e/SELECTORS.md` (разделы v1.3–v1.8, v2.0).
 - Конфиг: `playwright.config.ts` (порт по умолчанию 4173; `E2E_PORT` — только локальный escape hatch при параллельных прогонах тиммейтов).
-- Отчёты: `reports/e2e-summary.md`, `reports/web-portal.md`, `reports/android-manual-checklist.md`.
-- Скриншоты свежей production-сборки v1.8 (61 PNG, `reports/screenshots/`: 60 автоматических + 1 внешний исторический live-скриншот `desktop-portal-live-pages.png` эпохи v1.3 (колесо) от Lead; устаревшие скриншоты колеса/старой карты/popover v1.7 удалены):
+- Отчёты: `reports/e2e-summary.md`, `reports/web-portal.md`, `reports/ai-agents.md`, `reports/android-manual-checklist.md`.
+- Скриншоты свежей production-сборки v2.0 (65 PNG, `reports/screenshots/`: 64 автоматических + 1 внешний исторический live-скриншот `desktop-portal-live-pages.png` эпохи v1.3 (колесо) от Lead): новые v2.0 — `desktop-ai-agents-section.png`, `desktop-ai-agents-connected.png`, `mobile-ai-agents-section.png`, `mobile-ai-agents-connected.png`; остальные — свежие v1.8 (см. ниже):
   - desktop: `desktop-spiral-default.png` (центр — только спираль 6 сфер, без карточек/панели), `desktop-spiral-map-goal-stars.png`, `desktop-spiral-zoomed-empty.png`, `desktop-spiral-sphere-overlay.png` (оверлей «О сфере»), `desktop-spiral-goal-form-progress.png` (форма цели с прогрессом 50%), `desktop-spiral-goal-form-nodata.png`, `desktop-spiral-goal-form-edit.png`, `desktop-spiral-goal-form-subgoal.png` (создание подцели), `desktop-spiral-zoomed-system.png`, `desktop-spiral-quick-task-{form,saved,today}.png`, `desktop-spiral-zoom-{backdrop-empty,created-goal,subgoal-chain,day-chain}.png`, `desktop-spiral-list-view.png`, `desktop-today-tasks-statuses.png`, `desktop-today-habits.png`, `desktop-notes-created.png`, `desktop-offline-notes.png`, `desktop-a11y-{galaxy,today,results,notes,settings}.png`, `desktop-smoke-galaxy.png`, `desktop-portal-galaxy-goal-deeplink.png`, `desktop-portal-today-week-deeplink.png`, `desktop-settings-web-portal.png`; `desktop-portal-live-pages.png` — внешний live-скриншот GitHub Pages v1.3 (колесо; до спирали, исторический).
   - mobile: `mobile-spiral-default.png`, `mobile-spiral-map-goal-stars.png`, `mobile-spiral-zoomed-empty.png`, `mobile-spiral-sphere-overlay.png`, `mobile-spiral-goal-form-progress.png`, `mobile-spiral-goal-form-nodata.png`, `mobile-spiral-goal-form-edit.png`, `mobile-spiral-goal-form-subgoal.png`, `mobile-spiral-zoomed-system.png`, `mobile-spiral-quick-task-{form,saved,today}.png`, `mobile-spiral-zoom-{backdrop-empty,created-goal,subgoal-chain,day-chain}.png`, `mobile-spiral-list-view.png`, `mobile-today-tasks-statuses.png`, `mobile-today-habits.png`, `mobile-notes-created.png`, `mobile-offline-notes.png`, `mobile-a11y-{galaxy,today,results,notes,settings}.png`, `mobile-smoke-galaxy.png`, `mobile-portal-galaxy-goal-deeplink.png`, `mobile-portal-today-week-deeplink.png`, `mobile-settings-web-portal.png`.
 - HTML-отчёт Playwright и артефакты прогона: `playwright-report/`, `test-results/` (gitignored, не коммитятся).
@@ -159,6 +171,7 @@ npx playwright test --workers=1
 6. Для v1.5/v1.6: все спеки переведены на 6 дефолтных сфер и имена v1.5 (`Карьера и финансы`, без `Финансы`/`Духовность`; `03` использует `Отдых` вместо `Духовность`; `06` счётчики 6/7; `01` проверяет 6 рукавов `spiral-arm`, совпадение конца рукава с центром узла `data-x`/`data-y`, равномерность узлов по кругу; `17` — 6 узлов и набор patternIndex [0,2,3,5,6,7], `constellation-pattern[data-pattern-index]`); `01`/`17`/`18` убрали ожидания карточек-описаний и проверяют их отсутствие + `aria-description`/панель; добавлен `18-goal-nodes.spec.ts` (backdrop, root-add-goal, node-goal-form, цепочка подцелей до day, горизонты/ветки/hash/зум/44px/клавиатура/reload); хелперы проверки границ звёзд в `17`/`18` используют один синхронный `page.evaluate` (устойчиво к плавной прокрутке страницы).
 7. Для v1.7: добавлен `19-map-goal-stars-popover.spec.ts` (карта: `constellation-star`/`constellation-branch`, live add/archive/delete, hit-area ≥44px, bounds/overflow; поповер: прогресс 50%/нет данных, переключение, закрытие/Escape, day без подцели, редактирование, добавление подцели, reload deep link); `17`/`18`/`01`/`08`/`12`/`16` прошли без ослаблений (у `17` проверка клика по `constellation` подтвердила фикс перехвата центром звезды; `12` deep link с целью открывает поповер, но проверки панели/выбора сохранены). В `19` проверка «все звёзды в bounds» и `expectPopoverLayout` (фокус, внутри карты, не шире карты, не перекрывает панель) сделаны атомарными снимками DOM.
 8. Для v1.8: `helpers.ts` — `openSphere` выбирает сферу и открывает `sphere-overlay` (возвращает `sphere-panel` внутри), добавлены `openSphereOverlay()`/`closeSphereOverlay()`, `confirmDelete` использует верхний `[role="alertdialog"]`; `01` проверяет отсутствие постоянной панели в центре, тулбар, оверлей «О сфере» (вкладки/действия/закрытие), полный CRUD через оверлей; `08` проверяет overflow созвездия на всю ширину, оверлей, Escape topmost-first (форма цели → оверлей); `12` deep link открывает зум/звезду без авто-формы и без постоянной панели; `13` удаление сферы через оверлей; `16` быстрая задача из тулбара + статус/вкладка «Задачи» оверлея; `17`/`18`/`19` переведены с `node-goal-form`/`goal-popover` на `goal-form` (`goal-form-progress`, предзаполненные родитель/горизонт, создание цепочки, редактирование, отмена/Escape, перевыполнение); `02/03/05/06/11` закрывают оверлей перед переходом по навигации.
+9. Для v2.0: добавлен `20-ai-agents.spec.ts` (3 теста × desktop+mobile: секция/fallback без picker, двусторонний мост с mock handle и невалидным JSON, подтверждение/отмена загрузки существующего файла + скриншоты); доработан черновик `21-mcp-server.spec.ts` (точный список 33 инструментов, `list_measurements`, `create_goal` подцели со `sphereId`, `quarter_review` до третьей задачи, поиск заметки, без ослабления проверок). App-код QA не менял.
 
 ## Известные ограничения
 
