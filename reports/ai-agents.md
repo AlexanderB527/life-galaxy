@@ -136,3 +136,13 @@
 - Селекторы: `tests/e2e/SELECTORS.md` (раздел v2.0).
 - Скриншоты: `reports/screenshots/desktop-ai-agents-section.png`, `desktop-ai-agents-connected.png`, `mobile-ai-agents-section.png`, `mobile-ai-agents-connected.png`.
 - Сводка: `reports/e2e-summary.md`, `reports/web-portal.md`.
+
+## Проверка Lead (2026-12-30, живой OpenCode MCP, релиз v0.4.0)
+
+- MCP-сервер `life-galaxy` добавлен в `~/.config/opencode/opencode.jsonc` (бэкап `opencode.jsonc.before-life-galaxy-mcp.bak`): команда `node D:/Life-Galaxy/node_modules/tsx/dist/cli.mjs D:/Life-Galaxy/agent/mcp-server.ts`, cwd `D:/Life-Galaxy`, env `LIFE_GALAXY_DATA=D:/Life-Galaxy/data/life-galaxy.json`.
+- **Живой вызов из сессии OpenCode выполнен**: инструменты `tools["life-galaxy"].*` появились в каталоге; `get_overview` вернул fresh-профиль из `data/life-galaxy.json` (6 сфер: Здоровье, Карьера и финансы, Личностный рост, Отдых, Отношения, Семья; нулевые счётчики). Файл `data/life-galaxy.json` создан автоматически и находится в `.gitignore`.
+- CLI: `npm run agent -- overview` и `npm run agent -- --help` проверены (после исправления `agent/cli.ts`); `npm test` — 17 файлов / **151 тест** (добавлен тест CLI help), typecheck/build зелёные.
+- CI: `Deploy Web Portal (GitHub Pages)` на коммите `1c28f54` — success; живой портал `https://alexanderb527.github.io/life-galaxy/` отдаёт сборку v2.0 (`index-DCQBkdFf.js`, HTTP 200).
+- Android: тег **`v0.4.0`** (коммит `3c30328`) — workflow `Android Release` success, опубликован `life-galaxy-0.4.0.apk` (1222 KB, sha256 `ac3e22f8254283ef623ca6d0f38cacedd08bdcefbaf8d02e7e41012e2bc3ad16`), latest = v0.4.0. Физическая установка/обновление на устройствах — за владельцем.
+- Исправлена флейка `agent/fileStore.test.ts` (детерминированный exportedAt через fake Date timers) — после фикса Pages CI зелёный.
+- Замечание QA о возможной однократной нормализующей перезаписи файла после импорта внешнего файла (порядок массивов) — не блокирует, цикла нет; при конкурентной записи агента и браузера возможна гонка last-write-wins (документировано).
