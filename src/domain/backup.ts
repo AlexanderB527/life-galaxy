@@ -297,7 +297,7 @@ export function validateBackup(raw: unknown): BackupValidation {
 
   // Tasks
   const taskIds = new Set<string>();
-  const taskRefs: Array<{ id: string; goalId: string }> = [];
+  const taskRefs: Array<{ id: string; goalId: string | null; sphereId: string | null }> = [];
   const rawTasks = data.tasks as unknown[];
   rawTasks.forEach((item, index) => {
     const label = `Задача #${index + 1}`;
@@ -310,6 +310,11 @@ export function validateBackup(raw: unknown): BackupValidation {
     expectString(item, 'description', label, add);
     expectDateKey(item, 'date', label, add);
     const goalId = expectNullableId(item, 'goalId', label, add);
+    let sphereId: string | null = null;
+    if (item.sphereId !== undefined) {
+      const parsedSphereId = expectNullableId(item, 'sphereId', label, add);
+      if (typeof parsedSphereId === 'string') sphereId = parsedSphereId;
+    }
     expectEnum(item, 'status', TASK_STATUSES, label, add);
     const history = item.history;
     if (!Array.isArray(history)) {
@@ -340,7 +345,11 @@ export function validateBackup(raw: unknown): BackupValidation {
       if (taskIds.has(id)) add(`Дублирующийся идентификатор задачи: «${id}»`);
       else {
         taskIds.add(id);
-        if (typeof goalId === 'string') taskRefs.push({ id, goalId });
+        taskRefs.push({
+          id,
+          goalId: typeof goalId === 'string' ? goalId : null,
+          sphereId,
+        });
       }
     }
   });
@@ -478,8 +487,11 @@ export function validateBackup(raw: unknown): BackupValidation {
     }
   }
   for (const ref of taskRefs) {
-    if (!goalIds.has(ref.goalId)) {
+    if (ref.goalId !== null && !goalIds.has(ref.goalId)) {
       add(`Задача «${ref.id}» ссылается на несуществующую цель «${ref.goalId}»`);
+    }
+    if (ref.sphereId !== null && !sphereIds.has(ref.sphereId)) {
+      add(`Задача «${ref.id}» ссылается на несуществующую сферу «${ref.sphereId}»`);
     }
   }
   for (const ref of noteRefs) {

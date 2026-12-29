@@ -3,11 +3,13 @@ import {
   computeGoalProgress,
   computeNumericProgress,
   computeStagesProgress,
+  DEFAULT_SPHERE_PRESETS,
   getLatestMeasurement,
   getMeasurementHistory,
   goalSubtreeIds,
   nextSphereDefaults,
   SPHERE_COLORS,
+  SPHERE_PATTERNS_COUNT,
   validateGoal,
   validateMeasurement,
   validateSphere,
@@ -350,7 +352,42 @@ describe('progress', () => {
   });
 });
 
-describe('spheres helpers', () => {
+describe('default Life Wheel spheres v1.3', () => {
+  it('exports 8 presets with names, descriptions, colors and pattern indexes', () => {
+    expect(DEFAULT_SPHERE_PRESETS).toHaveLength(8);
+    expect(SPHERE_PATTERNS_COUNT).toBe(8);
+    expect(SPHERE_COLORS).toHaveLength(8);
+    expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.name)).toEqual([
+      'Здоровье',
+      'Финансы',
+      'Карьера',
+      'Личностный рост',
+      'Духовность',
+      'Отдых',
+      'Отношения',
+      'Семья',
+    ]);
+    expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.color)).toEqual([...SPHERE_COLORS]);
+    expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.patternIndex)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7,
+    ]);
+    expect(DEFAULT_SPHERE_PRESETS.map((preset) => preset.description)).toEqual([
+      'Энергия, самочувствие, оздоровление',
+      'Доходы, расходы, активы, пассивы и т.д.',
+      'Навыки, место работы, карьерный рост',
+      'Личностное развитие, реализация потенциала',
+      'Душевное состояние, эмоции и пр.',
+      'Хобби, путешествия, чтение книг, развлечения, сон',
+      'Отношения с партнёром',
+      'Дети, родители, родственники, близкие друзья',
+    ]);
+    for (const preset of DEFAULT_SPHERE_PRESETS) {
+      expect(preset.description.trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('nextSphereDefaults', () => {
   it('validateSphere and nextSphereDefaults pick free colors then fall back', () => {
     expect(validateSphere(makeSphere({ name: ' ' })).length).toBeGreaterThan(0);
     expect(validateSphere(makeSphere())).toEqual([]);

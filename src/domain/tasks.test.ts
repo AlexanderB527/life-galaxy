@@ -66,6 +66,39 @@ describe('createTask and validateTask', () => {
     expect(task.history).toEqual([]);
     expect(task.createdAt).toBe(T0);
     expect(task.updatedAt).toBe(T0);
+    expect(task.sphereId).toBeNull();
+  });
+
+  it('keeps optional sphereId and validates the sphere link when spheres are provided', () => {
+    const sphere = {
+      id: 's1',
+      name: 'Здоровье',
+      description: '',
+      color: '#1FAF5B',
+      patternIndex: 0,
+      archived: false,
+      createdAt: T0,
+      updatedAt: T0,
+    };
+    const task = createTask({ title: 'Зарядка', date: '2026-01-10', sphereId: 's1' }, T0);
+    expect(task.sphereId).toBe('s1');
+    expect(task.goalId).toBeNull();
+
+    const goals = [makeGoal('g1')];
+    expect(validateTask(task, goals, [sphere])).toEqual([]);
+    expect(validateTask(task, goals)).toEqual([]);
+    expect(validateTask(task, goals, []).length).toBeGreaterThan(0);
+    expect(validateTask(task, goals, [{ ...sphere, id: 's2' }]).length).toBeGreaterThan(0);
+
+    // Optional field may be absent on old tasks; null and undefined are valid.
+    const legacyTask = makeTask();
+    expect(legacyTask.sphereId).toBeUndefined();
+    expect(validateTask(legacyTask, goals, [sphere])).toEqual([]);
+    expect(validateTask(makeTask({ sphereId: null }), goals, [sphere])).toEqual([]);
+    expect(validateTask(makeTask({ sphereId: 'missing' }), goals, [sphere]).length).toBeGreaterThan(0);
+    expect(
+      validateTask(makeTask({ sphereId: '  ' }), goals, [sphere]).length,
+    ).toBeGreaterThan(0);
   });
 
   it('createTask keeps provided description and goalId and uses current time by default', () => {

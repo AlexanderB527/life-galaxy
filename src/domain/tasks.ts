@@ -1,7 +1,7 @@
 import { isDateInRange, isValidDateKey } from './dates';
 import type { DateRange } from './dates';
 import { newId, nowIso } from './ids';
-import type { DateKey, Goal, ID, ISODateTime, Task, TaskStatus } from './types';
+import type { DateKey, Goal, ID, ISODateTime, Sphere, Task, TaskStatus } from './types';
 
 export interface TaskStats {
   planned: number;
@@ -11,7 +11,7 @@ export interface TaskStats {
   percent: number | null;
 }
 
-export function validateTask(task: Task, goals: Goal[]): string[] {
+export function validateTask(task: Task, goals: Goal[], spheres?: Sphere[]): string[] {
   const errors: string[] = [];
   if (typeof task.title !== 'string' || task.title.trim() === '') {
     errors.push('Название задачи не может быть пустым');
@@ -22,6 +22,13 @@ export function validateTask(task: Task, goals: Goal[]): string[] {
   if (task.goalId !== null && !goals.some((goal) => goal.id === task.goalId)) {
     errors.push('Привязанная к задаче цель не найдена');
   }
+  if (task.sphereId !== undefined && task.sphereId !== null) {
+    if (typeof task.sphereId !== 'string' || task.sphereId.trim() === '') {
+      errors.push('Некорректная привязка задачи к сфере');
+    } else if (spheres && !spheres.some((sphere) => sphere.id === task.sphereId)) {
+      errors.push('Привязанная к задаче сфера не найдена');
+    }
+  }
   if (task.status !== 'planned' && task.status !== 'done' && task.status !== 'cancelled') {
     errors.push('Некорректный статус задачи');
   }
@@ -29,7 +36,13 @@ export function validateTask(task: Task, goals: Goal[]): string[] {
 }
 
 export function createTask(
-  input: { title: string; description?: string; date: DateKey; goalId?: ID | null },
+  input: {
+    title: string;
+    description?: string;
+    date: DateKey;
+    goalId?: ID | null;
+    sphereId?: ID | null;
+  },
   now?: ISODateTime,
 ): Task {
   if (typeof input.date !== 'string' || !isValidDateKey(input.date)) {
@@ -42,6 +55,7 @@ export function createTask(
     description: input.description ?? '',
     date: input.date,
     goalId: input.goalId ?? null,
+    sphereId: input.sphereId ?? null,
     status: 'planned',
     history: [],
     createdAt: timestamp,

@@ -111,6 +111,8 @@ export interface Task {
   description: string;
   date: DateKey;
   goalId: ID | null;
+  /** Optional sphere link (e.g. tasks created from the Life Wheel without a goal). */
+  sphereId?: ID | null;
   status: TaskStatus;
   history: TaskHistoryEvent[];
   createdAt: ISODateTime;
@@ -181,30 +183,73 @@ export const BACKUP_FORMAT = 'life-galaxy-backup' as const;
 export const SCHEMA_VERSION = 1 as const;
 
 export const SPHERE_COLORS = [
-  '#80b7ff',
-  '#83d6ae',
-  '#e6c17d',
-  '#b7a0ff',
-  '#efa1c2',
-  '#7dd5e6',
-  '#b2c7a6',
+  '#1FAF5B',
+  '#6A2C91',
+  '#F51B23',
+  '#8FD94F',
+  '#35B6F2',
+  '#CBC3A4',
+  '#B0127A',
+  '#F2E735',
 ] as const;
 
-export const SPHERE_PATTERNS_COUNT = 7;
+export const SPHERE_PATTERNS_COUNT = 8;
 
 export interface SpherePreset {
   name: string;
+  description: string;
   color: string;
   patternIndex: number;
 }
 
-/** Seven editable starting spheres of an empty profile. */
+/** Eight editable starting spheres of an empty profile, clockwise from the top. */
 export const DEFAULT_SPHERE_PRESETS: SpherePreset[] = [
-  { name: 'Карьера', color: '#80b7ff', patternIndex: 0 },
-  { name: 'Здоровье', color: '#83d6ae', patternIndex: 1 },
-  { name: 'Финансы', color: '#e6c17d', patternIndex: 2 },
-  { name: 'Английский', color: '#b7a0ff', patternIndex: 3 },
-  { name: 'Отношения', color: '#efa1c2', patternIndex: 4 },
-  { name: 'Досуг', color: '#7dd5e6', patternIndex: 5 },
-  { name: 'Гармония', color: '#b2c7a6', patternIndex: 6 },
+  {
+    name: 'Здоровье',
+    description: 'Энергия, самочувствие, оздоровление',
+    color: '#1FAF5B',
+    patternIndex: 0,
+  },
+  {
+    name: 'Финансы',
+    description: 'Доходы, расходы, активы, пассивы и т.д.',
+    color: '#6A2C91',
+    patternIndex: 1,
+  },
+  {
+    name: 'Карьера',
+    description: 'Навыки, место работы, карьерный рост',
+    color: '#F51B23',
+    patternIndex: 2,
+  },
+  {
+    name: 'Личностный рост',
+    description: 'Личностное развитие, реализация потенциала',
+    color: '#8FD94F',
+    patternIndex: 3,
+  },
+  {
+    name: 'Духовность',
+    description: 'Душевное состояние, эмоции и пр.',
+    color: '#35B6F2',
+    patternIndex: 4,
+  },
+  {
+    name: 'Отдых',
+    description: 'Хобби, путешествия, чтение книг, развлечения, сон',
+    color: '#CBC3A4',
+    patternIndex: 5,
+  },
+  {
+    name: 'Отношения',
+    description: 'Отношения с партнёром',
+    color: '#B0127A',
+    patternIndex: 6,
+  },
+  {
+    name: 'Семья',
+    description: 'Дети, родители, родственники, близкие друзья',
+    color: '#F2E735',
+    patternIndex: 7,
+  },
 ];

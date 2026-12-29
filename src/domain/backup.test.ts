@@ -210,6 +210,17 @@ describe('validateBackup valid input', () => {
     }
   });
 
+  it('accepts optional task sphereId when absent, null, or existing', () => {
+    const withValidSphere = clone(validBackup());
+    withValidSphere.data.tasks[0].sphereId = 's1';
+    withValidSphere.data.tasks[1].sphereId = null;
+    expect(validateBackup(withValidSphere).ok).toBe(true);
+
+    const absent = clone(validBackup());
+    expect('sphereId' in absent.data.tasks[0]).toBe(false);
+    expect(validateBackup(absent).ok).toBe(true);
+  });
+
   it('accepts empty data and unknown extra fields', () => {
     const empty = createBackup(createEmptyData(), T0);
     expect(validateBackup(empty).ok).toBe(true);
@@ -316,6 +327,12 @@ describe('validateBackup structural failures', () => {
       },
       (b) => {
         (b.data.tasks[0] as unknown as Record<string, unknown>).goalId = 5;
+      },
+      (b) => {
+        (b.data.tasks[0] as unknown as Record<string, unknown>).sphereId = 5;
+      },
+      (b) => {
+        (b.data.tasks[0] as unknown as Record<string, unknown>).sphereId = '';
       },
       (b) => {
         (b.data.tasks[0] as unknown as Record<string, unknown>).history = 'none';
@@ -427,6 +444,7 @@ describe('validateBackup uniqueness, dates and references', () => {
       [(b) => { b.data.goals[1].parentId = 'missing'; }, 'родительскую'],
       [(b) => { b.data.measurements[0].goalId = 'missing'; }, 'цель'],
       [(b) => { b.data.tasks[0].goalId = 'missing'; }, 'цель'],
+      [(b) => { b.data.tasks[0].sphereId = 'missing'; }, 'сферу'],
       [(b) => { b.data.notes[0].sphereId = 'missing'; }, 'сферу'],
       [(b) => { b.data.notes[0].goalId = 'missing'; }, 'цель'],
       [(b) => { b.data.habitDays[0].completedHabitIds = ['missing']; }, 'привычку'],
