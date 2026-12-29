@@ -4,11 +4,13 @@ import {
   computeTaskStats,
   nowIso,
   type Sphere,
+  type Task,
   type TaskStatus,
 } from '../../domain';
 import { useData } from '../../app/store';
 import { GoalsTab } from '../goals/GoalsTab';
 import { ConfirmDialog } from './ConfirmDialog';
+import { QuickTaskDialog } from './QuickTaskDialog';
 import { buildGalaxyHash } from './hash';
 import { copyText } from './clipboard';
 
@@ -40,6 +42,12 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function taskBelongsToSphere(task: Task, sphereId: string, goalIds: Set<string>): boolean {
+  // Task.sphereId is optional in v1.3 (legacy tasks only link through a goal).
+  const linkedSphere = (task as Task & { sphereId?: string | null }).sphereId;
+  return linkedSphere === sphereId || (task.goalId !== null && goalIds.has(task.goalId));
+}
+
 export function SpherePanel({
   sphere,
   goalId,
@@ -53,6 +61,8 @@ export function SpherePanel({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [quickTaskOpen, setQuickTaskOpen] = useState(false);
+  const [taskStatus, setTaskStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (goalId) setActiveTab('goals');
@@ -104,12 +114,12 @@ export function SpherePanel({
   function renderTasksTab(): ReactNode {
     const goalTitleById = new Map(goals.map((goal) => [goal.id, goal.title]));
     const sphereTasks = tasks
-      .filter((task) => task.goalId !== null && goalIds.has(task.goalId))
+      .filter((task) => taskBelongsToSphere(task, sphere.id, goalIds))
       .sort((a, b) => b.date.localeCompare(a.date) || a.createdAt.localeCompare(b.createdAt));
     if (sphereTasks.length === 0) {
       return (
         <div className="lg-empty">
-          Задач, привязанных к целям этой сферы, пока нет. Задачи создаются в разделе «Сегодня».
+          Задач по этой сфере пока нет. Нажмите «Поставить задачу», чтобы добавить первую.
         </div>
       );
     }
@@ -136,7 +146,7 @@ export function SpherePanel({
     const activeCount = sphereGoals.filter((goal) => goal.status === 'active').length;
     const completedCount = sphereGoals.filter((goal) => goal.status === 'completed').length;
     const archivedCount = sphereGoals.filter((goal) => goal.status === 'archived').length;
-    const sphereTasks = tasks.filter((task) => task.goalId !== null && goalIds.has(task.goalId));
+    const sphereTasks = tasks.filter((task) => taskBelongsToSphere(task, sphere.id, goalIds));
     const stats = computeTaskStats(sphereTasks);
     const taskPercent = stats.percent === null ? 'нет данных' : `${Math.round(stats.percent)}%`;
     return (
@@ -239,6 +249,14 @@ export function SpherePanel({
           ← Галактика
         </button>
         <div className="sphere-panel-actions">
+          <button
+            type="button"
+            className="lg-btn lg-btn-sm lg-btn-primary"
+            data-testid="wheel-task-add"
+            onClick={() => setQuickTaskOpen(true)}
+          >
+            Поставить задачу
+          </button>
           <button type="button" className="lg-btn lg-btn-sm" onClick={() => onEdit(sphere)}>
             Редактировать
           </button>
@@ -274,6 +292,11 @@ export function SpherePanel({
       {copyMessage && (
         <p role="status" className="lg-small lg-muted sphere-copy-status">
           {copyMessage}
+        </p>
+      )}
+      {taskStatus && (
+        <p role="status" className="lg-small sphere-task-status">
+          {taskStatus}
         </p>
       )}
 
@@ -329,6 +352,14 @@ export function SpherePanel({
           message="Будут безвозвратно удалены все цели этой сферы, их измерения и задачи, а также сама сфера. Заметки сохранятся, но потеряют привязку к сфере и её целям."
           onConfirm={handleConfirmDelete}
           onCancel={() => setConfirmOpen(false)}
+        />
+      )}
+
+      {quickTaskOpen && (
+        <QuickTaskDialog
+          sphere={sphere}
+          onClose={() => setQuickTaskOpen(false)}
+          onSaved={(task) => setTaskStatus(`Задача добавлена на ${task.date}: ${task.title}`)}
         />
       )}
     </section>

@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { Sphere } from '../../domain';
 import { parseHash } from '../../app/router';
 import { useData } from '../../app/store';
-import { GalaxyMap } from './GalaxyMap';
 import { SphereFormDialog } from './SphereFormDialog';
 import { SpherePanel } from './SpherePanel';
+import { Wheel } from './Wheel';
+import { sortSpheresForWheel } from './wheelGeometry';
 import {
   buildGalaxyHash,
   parseGalaxyHash,
@@ -13,18 +14,22 @@ import {
 } from './hash';
 import './galaxy.css';
 
-type ViewMode = 'map' | 'list';
+type ViewMode = 'wheel' | 'list';
 
 export function GalaxyPage() {
   const { data } = useData();
-  const [view, setView] = useState<ViewMode>('map');
+  const [view, setView] = useState<ViewMode>('wheel');
   const [hashState, setHashState] = useState<GalaxyTarget>(() => parseGalaxyHash(window.location.hash));
   const [showArchived, setShowArchived] = useState(false);
   const [sphereDialog, setSphereDialog] = useState<{ sphere: Sphere | null } | null>(null);
 
   // Browser Back/Forward and manual hash edits sync the selected sphere/goal.
   useEffect(() => {
-    const syncFromHash = () => setHashState(parseGalaxyHash(window.location.hash));
+    const syncFromHash = () => {
+      const parsed = parseGalaxyHash(window.location.hash);
+      setHashState(parsed);
+      if (parsed.sphere === null) setView('wheel');
+    };
     window.addEventListener('hashchange', syncFromHash);
     window.addEventListener('popstate', syncFromHash);
     return () => {
@@ -52,8 +57,9 @@ export function GalaxyPage() {
 
   if (!data) return null;
 
-  const activeSpheres = spheres.filter((sphere) => !sphere.archived);
-  const archivedSpheres = spheres.filter((sphere) => sphere.archived);
+  const orderedSpheres = sortSpheresForWheel(spheres);
+  const activeSpheres = orderedSpheres.filter((sphere) => !sphere.archived);
+  const archivedSpheres = orderedSpheres.filter((sphere) => sphere.archived);
   const selectedSphere = targetSphere
     ? spheres.find((sphere) => sphere.id === targetSphere) ?? null
     : null;
@@ -88,17 +94,17 @@ export function GalaxyPage() {
       <div className="lg-page-head">
         <div>
           <h1 id="galaxy-title">Галактика</h1>
-          <p className="lg-page-subtitle">Карта сфер жизни и созвездия целей</p>
+          <p className="lg-page-subtitle">Колесо сфер жизни и созвездия целей</p>
         </div>
         <div className="galaxy-toolbar">
           <div className="galaxy-view-toggle" role="group" aria-label="Вид галактики">
             <button
               type="button"
-              className={`lg-tab${view === 'map' ? ' is-active' : ''}`}
-              aria-pressed={view === 'map'}
-              onClick={() => setView('map')}
+              className={`lg-tab${view === 'wheel' ? ' is-active' : ''}`}
+              aria-pressed={view === 'wheel'}
+              onClick={() => setView('wheel')}
             >
-              Карта
+              Колесо
             </button>
             <button
               type="button"
@@ -119,18 +125,69 @@ export function GalaxyPage() {
         </div>
       </div>
 
-      <div
-        className={`galaxy-layout${selectedSphere ? ' has-panel' : ''}`}
-        data-view={view}
-      >
-        <div className="galaxy-map-area">
-          <GalaxyMap
+      <div className="galaxy-content">
+        {view === 'wheel' ? (
+          <Wheel
             spheres={activeSpheres}
-            goals={data.goals}
             selectedId={selectedSphere?.id ?? null}
             onSelect={handleSelect}
           />
-        </div>
+        ) : (
+          <section className="lg-card sphere-list-view" aria-label="Список сфер">
+            <div className="sphere-list-view-head">
+              <div>
+                <h2>Список сфер</h2>
+                <p className="lg-muted lg-small">Полноэкранный вид для доступности и работы с архивом</p>
+              </div>
+              <button
+                type="button"
+                className="lg-btn lg-btn-sm"
+                data-testid="sphere-archived-toggle"
+                aria-pressed={showArchived}
+                onClick={() => setShowArchived((prev) => !prev)}
+              >
+                Архивные{archivedSpheres.length > 0 ? ` (${archivedSpheres.length})` : ''}
+              </button>
+            </div>
+            <ul className="sphere-list" data-testid="sphere-list">
+              {listSpheres.length === 0 ? (
+                <li className="sphere-list-empty lg-muted lg-small">
+                  {showArchived ? 'Архивных сфер нет.' : 'Активных сфер нет.'}
+                </li>
+              ) : (
+                listSpheres.map((sphere) => {
+                  const goalCount = goalCounts.get(sphere.id) ?? 0;
+                  const isSelected = selectedSphere?.id === sphere.id;
+                  return (
+                    <li key={sphere.id}>
+                      <button
+                        type="button"
+                        className={`sphere-list-item${isSelected ? ' is-active' : ''}`}
+                        data-testid="sphere-list-item"
+                        data-archived={sphere.archived ? 'true' : 'false'}
+                        aria-current={isSelected ? 'true' : undefined}
+                        onClick={() => handleSelect(sphere.id)}
+                      >
+                        <span
+                          className="sphere-dot"
+                          style={{ background: sphere.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="sphere-item-text">
+                          <span className="sphere-item-name">{sphere.name}</span>
+                          <span className="sphere-item-meta">
+                            {goalCount > 0 ? `Целей: ${goalCount}` : 'Пока без целей'}
+                            {sphere.archived ? ' · Архив' : ''}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </section>
+        )}
 
         {selectedSphere && (
           <SpherePanel
@@ -143,58 +200,6 @@ export function GalaxyPage() {
             onDeleted={() => commitTarget(null, null, 'replace')}
           />
         )}
-
-        <aside className="lg-card galaxy-side" aria-label="Список сфер">
-          <div className="galaxy-side-head">
-            <h2>Сферы</h2>
-            <button
-              type="button"
-              className="lg-btn lg-btn-sm"
-              data-testid="sphere-archived-toggle"
-              aria-pressed={showArchived}
-              onClick={() => setShowArchived((prev) => !prev)}
-            >
-              Архивные{archivedSpheres.length > 0 ? ` (${archivedSpheres.length})` : ''}
-            </button>
-          </div>
-          <ul className="sphere-list" data-testid="sphere-list">
-            {listSpheres.length === 0 ? (
-              <li className="sphere-list-empty lg-muted lg-small">
-                {showArchived ? 'Архивных сфер нет.' : 'Активных сфер нет.'}
-              </li>
-            ) : (
-              listSpheres.map((sphere) => {
-                const goalCount = goalCounts.get(sphere.id) ?? 0;
-                const isSelected = selectedSphere?.id === sphere.id;
-                return (
-                  <li key={sphere.id}>
-                    <button
-                      type="button"
-                      className={`sphere-list-item${isSelected ? ' is-active' : ''}`}
-                      data-testid="sphere-list-item"
-                      data-archived={sphere.archived ? 'true' : 'false'}
-                      aria-current={isSelected ? 'true' : undefined}
-                      onClick={() => handleSelect(sphere.id)}
-                    >
-                      <span
-                        className="sphere-dot"
-                        style={{ background: sphere.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="sphere-item-text">
-                        <span className="sphere-item-name">{sphere.name}</span>
-                        <span className="sphere-item-meta">
-                          {goalCount > 0 ? `Целей: ${goalCount}` : 'Пока без целей'}
-                          {sphere.archived ? ' · Архив' : ''}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </aside>
       </div>
 
       {sphereDialog && (
