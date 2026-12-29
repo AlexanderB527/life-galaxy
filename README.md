@@ -61,6 +61,16 @@ npm run test:e2e   # Playwright (сам поднимает preview на 127.0.0.
 - Установка на Android-браузер: «Установить приложение» / «На экран Home» (manifest + иконки). Для установки PWA нужен HTTPS или localhost.
 - `prefers-reduced-motion` отключает движение; есть навигация списком и клавиатурная доступность.
 
+## Веб-портал в браузере (GitHub Pages)
+
+- Публичный URL: **https://alexanderb527.github.io/life-galaxy/** (публикуется автоматически из `main` workflow `.github/workflows/pages.yml`; также доступен ручной запуск `Actions → Deploy Web Portal (GitHub Pages)`).
+- Сборка для Pages: `APP_BASE=/life-galaxy/ npm run build`; обычная локальная сборка/APK использует корень `/` (в APK service worker не регистрируется).
+- Портал — тот же PWA-клиент: данные хранятся **локально в этом браузере** (IndexedDB); синхронизации между устройствами и браузерами нет, перенос — экспорт/импорт JSON.
+- Deep links: `#/galaxy?sphere=<id>&goal=<id>`, `#/today?date=YYYY-MM-DD&period=day|week|month|quarter` — работают прямые ссылки, кнопки «Назад/Вперёд» браузера; в панели сферы/цели есть копирование ссылки.
+- Две вкладки одного браузера обновляются автоматически после изменений в другой вкладке (`BroadcastChannel`, это не сетевая синхронизация).
+- Настройки → «Веб-портал в браузере»: локальность данных, отсутствие синхронизации, оценка использования хранилища и кнопка «Защитить данные от очистки» (`navigator.storage.persist()`, если поддерживается).
+- PWA-обновление веб-версии происходит автоматически при перезагрузке (service worker `autoUpdate`); обновление APK — вручную кнопкой в настройках.
+
 ## Android APK, релизы и обновления
 
 - Приложение: `capacitor.config.ts` (`ru.lifegalaxy.app`, `webDir: dist`), проект `android/**`.
