@@ -24,11 +24,11 @@ def appVersionCode = (project.findProperty('versionCode') ?: computedVersionCode
 
 // Signing material is injected by CI from GitHub Secrets as environment variables;
 // nothing secret is stored in the repository.
-def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
-def keystorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
-def keyAlias = System.getenv('ANDROID_KEY_ALIAS')
-def keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
-def hasReleaseKeystore = keystorePath && keystorePassword && keyAlias && keyPassword
+def releaseStorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def releaseStorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def releaseKeyAlias = System.getenv('ANDROID_KEY_ALIAS')
+def releaseKeyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+def hasReleaseKeystore = releaseStorePath && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
 android {
     namespace = "ru.lifegalaxy.app"
@@ -48,10 +48,10 @@ android {
     signingConfigs {
         release {
             if (hasReleaseKeystore) {
-                storeFile file(keystorePath)
-                storePassword keystorePassword
-                keyAlias keyAlias
-                keyPassword keyPassword
+                storeFile file(releaseStorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
@@ -70,14 +70,14 @@ gradle.taskGraph.whenReady { graph ->
     def wantsRelease = graph.allTasks.any { it.name in ['assembleRelease', 'bundleRelease'] }
     if (wantsRelease) {
         def missing = []
-        if (!keystorePath) missing << 'ANDROID_KEYSTORE_PATH'
-        if (!keystorePassword) missing << 'ANDROID_KEYSTORE_PASSWORD'
-        if (!keyAlias) missing << 'ANDROID_KEY_ALIAS'
-        if (!keyPassword) missing << 'ANDROID_KEY_PASSWORD'
+        if (!releaseStorePath) missing << 'ANDROID_KEYSTORE_PATH'
+        if (!releaseStorePassword) missing << 'ANDROID_KEYSTORE_PASSWORD'
+        if (!releaseKeyAlias) missing << 'ANDROID_KEY_ALIAS'
+        if (!releaseKeyPassword) missing << 'ANDROID_KEY_PASSWORD'
         if (missing) {
             throw new GradleException("Release signing is not configured. Missing: ${missing.join(', ')}")
         }
-        if (!new File(keystorePath).exists()) {
+        if (!new File(releaseStorePath).exists()) {
             throw new GradleException("Release keystore not found at ANDROID_KEYSTORE_PATH")
         }
     }
