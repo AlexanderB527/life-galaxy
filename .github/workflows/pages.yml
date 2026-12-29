@@ -1,0 +1,96 @@
+name: Deploy Web Portal (GitHub Pages)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build PWA for /life-galaxy/
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build web portal
+        env:
+          APP_BASE: /life-galaxy/
+        run: npm run build
+
+      - name: Verify subpath build output
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          test -f dist/index.html || fail "dist/index.html missing"
+          test -f dist/sw.js || fail "dist/sw.js missing"
+          test -f dist/manifest.webmanifest || fail "manifest.webmanifest missing"
+          grep -q 'src="/life-galaxy/assets/' dist/index.html || fail "index.html script assets are not under /life-galaxy/"
+          grep -q 'href="/life-galaxy/assets/' dist/index.html || fail "index.html styles are not under /life-galaxy/"
+          grep -q 'href="/life-galaxy/icon.svg"' dist/index.html || fail "favicon is not under /life-galaxy/"
+          grep -q 'href="/life-galaxy/manifest.webmanifest"' dist/index.html || fail "manifest link is not under /life-galaxy/"
+          node -e '
+            const fs = require("fs");
+            const manifest = JSON.parse(fs.readFileSync("dist/manifest.webmanifest", "utf8"));
+            if (manifest.start_url !== "/life-galaxy/" || manifest.scope !== "/life-galaxy/") {
+              console.error("manifest start_url/scope:", manifest.start_url, manifest.scope);
+              process.exit(1);
+            }
+            const icons = manifest.icons || [];
+            if (!icons.length || !icons.every((icon) => typeof icon.src === "string" && icon.src.startsWith("/life-galaxy/"))) {
+              console.error("manifest icons are not under /life-galaxy/:", icons);
+              process.exit(1);
+            }
+            const sw = fs.readFileSync("dist/sw.js", "utf8");
+            if (!sw.includes("createHandlerBoundToURL(\"/life-galaxy/index.html\")")) {
+              console.error("service worker navigateFallback is not under /life-galaxy/");
+              process.exit(1);
+            }
+            const bundles = fs.readdirSync("dist/assets").filter((file) => file.endsWith(".js"))
+              .map((file) => fs.readFileSync("dist/assets/" + file, "utf8")).join("\n");
+            if (!bundles.includes("/life-galaxy/sw.js") || !bundles.includes("scope:\"/life-galaxy/\"")) {
+              console.error("service worker registration is not under /life-galaxy/");
+              process.exit(1);
+            }
+            console.log("Pages subpath build OK: index/manifest/scope/SW/assets under /life-galaxy/");
+          '
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
