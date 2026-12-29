@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "name": "Life Galaxy",
+  "project": "D:\\Life-Galaxy",
+  "status": "prepared",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "variant": "high",
+  "references": [
+    {
+      "label": "Согласованный оригинальный визуальный референс — галактика и приближённое созвездие",
+      "file": "references/life-galaxy-20261229-1645-reference.html",
+      "sha256": "9d166a3a0a7e30bd537f2994a6ada693a6d570fbf96b4bdcf83cd2e105ea1034"
+    }
+  ],
+  "dispatch": "requires_explicit_approval",
+  "team_owner": "OpenCode lead",
+  "files": {
+    "ACCEPTANCE.md": "9233f24c74d510df8d9fcef5101362aaa059f2067d9cac208fe669ab20874c67",
+    "AGENTS.md": "dfc9513851d59a4ca2b4a226fdc02de6c3ac96caf38bcf21fa3f54bc5e22c729",
+    "DECISIONS.md": "de650a15e12807e9afce3b3113aad5d115c8daa073b1b7fc12b652d18c89d3a8",
+    "PRODUCT_SPEC.md": "e001c79bd4ef42fa527fddc50422e166145a5dddc983ecf3147f3b2010fc91a5",
+    "README.md": "eadb83e51cd003607c815cf65b4ba3de008687f371df5b38dc5766355a22f620",
+    "REQUIREMENTS.md": "c8f6a6748131003e73a2b9e06b8f9cb96166de5eb1357115f49127ab76b05038",
+    "START_HERE.md": "1faf63cc5a540df083fc6381ea26ceece631948ff2c05d5322c7f4f990884b13",
+    "references/INDEX.md": "910a1eff4f3ac59e32240ff555969abb63b05f92894c9bc4d3c8e2d193e5029f"
+  }
+}
