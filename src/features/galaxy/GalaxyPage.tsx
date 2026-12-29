@@ -274,6 +274,7 @@ export function GalaxyPage() {
             sphere={selectedSphere}
             goalId={selectedGoalId}
             onSelectGoal={(goalId) => commitTarget(selectedSphere.id, goalId, 'push')}
+            onQuickTask={() => setQuickTaskOpen(true)}
             onEdit={(sphere) => setSphereDialog({ sphere })}
             onDeleted={() => {
               setOverlayOpen(false);

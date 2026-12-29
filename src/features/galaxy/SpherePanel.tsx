@@ -32,6 +32,7 @@ interface SpherePanelProps {
   sphere: Sphere;
   goalId: string | null;
   onSelectGoal: (goalId: string | null) => void;
+  onQuickTask: () => void;
   onEdit: (sphere: Sphere) => void;
   onDeleted: () => void;
 }
@@ -50,6 +51,7 @@ export function SpherePanel({
   sphere,
   goalId,
   onSelectGoal,
+  onQuickTask,
   onEdit,
   onDeleted,
 }: SpherePanelProps) {
@@ -236,6 +238,9 @@ export function SpherePanel({
     >
       <div className="sphere-panel-top">
         <div className="sphere-panel-actions">
+          <button type="button" className="lg-btn lg-btn-sm lg-btn-primary" onClick={onQuickTask}>
+            Поставить задачу
+          </button>
           <button type="button" className="lg-btn lg-btn-sm" onClick={() => onEdit(sphere)}>
             Редактировать
           </button>

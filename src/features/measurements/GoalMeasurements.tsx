@@ -10,6 +10,7 @@ import {
 } from '../../domain';
 import { useData } from '../../app/store';
 import { ConfirmDialog } from '../galaxy/ConfirmDialog';
+import { Modal } from '../galaxy/Modal';
 import { MeasurementChart } from './MeasurementChart';
 import './measurements.css';
 
@@ -88,95 +89,96 @@ function MeasurementRow({ measurement, goal, onUpdate, onDelete }: MeasurementRo
 
   return (
     <div data-testid="measurement-row" className="meas-row">
-      {editing ? (
-        <form className="meas-edit-form" onSubmit={handleSave} noValidate>
-          {errors.length > 0 && (
-            <div role="alert" className="lg-error">
-              {errors.map((message, index) => (
-                <p key={index}>{message}</p>
-              ))}
-            </div>
-          )}
-          <div className="meas-edit-grid">
-            <div className="lg-field">
-              <label htmlFor={`${uid}-value`}>Значение</label>
-              <input
-                id={`${uid}-value`}
-                className="lg-input"
-                type="number"
-                step="any"
-                inputMode="decimal"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-              />
-            </div>
-            <div className="lg-field">
-              <label htmlFor={`${uid}-date`}>Дата измерения</label>
-              <input
-                id={`${uid}-date`}
-                className="lg-input"
-                type="date"
-                value={measuredOn}
-                onChange={(event) => setMeasuredOn(event.target.value)}
-              />
-            </div>
-            <div className="lg-field meas-edit-comment">
-              <label htmlFor={`${uid}-comment`}>Комментарий</label>
-              <input
-                id={`${uid}-comment`}
-                className="lg-input"
-                type="text"
-                value={comment}
-                onChange={(event) => setComment(event.target.value)}
-              />
-            </div>
-          </div>
-          <div className="meas-row-actions">
-            <button
-              type="button"
-              className="lg-btn lg-btn-sm lg-btn-ghost"
-              onClick={() => {
-                setEditing(false);
-                setErrors([]);
-              }}
-            >
-              Отмена
-            </button>
-            <button type="submit" className="lg-btn lg-btn-sm lg-btn-primary" disabled={busy}>
-              Сохранить
-            </button>
-          </div>
-        </form>
-      ) : (
-        <>
-          <div className="meas-row-main">
-            <span className="meas-value">{formatValue(measurement.value, goal.unit)}</span>
-            <span className="meas-date">{measurement.measuredOn}</span>
-            {measurement.comment && (
-              <span className="meas-comment">{measurement.comment}</span>
+      <div className="meas-row-main">
+        <span className="meas-value">{formatValue(measurement.value, goal.unit)}</span>
+        <span className="meas-date">{measurement.measuredOn}</span>
+        {measurement.comment && <span className="meas-comment">{measurement.comment}</span>}
+      </div>
+      <div className="meas-row-actions">
+        <button
+          type="button"
+          className="lg-btn lg-btn-sm"
+          data-testid="measurement-edit"
+          aria-label="Редактировать измерение"
+          onClick={startEdit}
+        >
+          Изменить
+        </button>
+        <button
+          type="button"
+          className="lg-btn lg-btn-sm lg-btn-danger"
+          data-testid="measurement-delete"
+          aria-label="Удалить измерение"
+          onClick={() => onDelete(measurement)}
+        >
+          Удалить
+        </button>
+      </div>
+
+      {editing && (
+        <Modal labelledBy={`${uid}-edit-title`} onClose={() => setEditing(false)}>
+          <h2 id={`${uid}-edit-title`} className="gx-modal-title">
+            Редактировать измерение
+          </h2>
+          <form className="meas-edit-form" onSubmit={handleSave} noValidate>
+            {errors.length > 0 && (
+              <div role="alert" className="lg-error">
+                {errors.map((message, index) => (
+                  <p key={index}>{message}</p>
+                ))}
+              </div>
             )}
-          </div>
-          <div className="meas-row-actions">
-            <button
-              type="button"
-              className="lg-btn lg-btn-sm"
-              data-testid="measurement-edit"
-              aria-label="Редактировать измерение"
-              onClick={startEdit}
-            >
-              Изменить
-            </button>
-            <button
-              type="button"
-              className="lg-btn lg-btn-sm lg-btn-danger"
-              data-testid="measurement-delete"
-              aria-label="Удалить измерение"
-              onClick={() => onDelete(measurement)}
-            >
-              Удалить
-            </button>
-          </div>
-        </>
+            <div className="meas-edit-grid">
+              <div className="lg-field">
+                <label htmlFor={`${uid}-value`}>Значение</label>
+                <input
+                  id={`${uid}-value`}
+                  className="lg-input"
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                />
+              </div>
+              <div className="lg-field">
+                <label htmlFor={`${uid}-date`}>Дата измерения</label>
+                <input
+                  id={`${uid}-date`}
+                  className="lg-input"
+                  type="date"
+                  value={measuredOn}
+                  onChange={(event) => setMeasuredOn(event.target.value)}
+                />
+              </div>
+              <div className="lg-field meas-edit-comment">
+                <label htmlFor={`${uid}-comment`}>Комментарий</label>
+                <input
+                  id={`${uid}-comment`}
+                  className="lg-input"
+                  type="text"
+                  value={comment}
+                  onChange={(event) => setComment(event.target.value)}
+                />
+              </div>
+            </div>
+            <div className="gx-modal-actions">
+              <button
+                type="button"
+                className="lg-btn"
+                onClick={() => {
+                  setEditing(false);
+                  setErrors([]);
+                }}
+              >
+                Отмена
+              </button>
+              <button type="submit" className="lg-btn lg-btn-primary" disabled={busy}>
+                Сохранить
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );
