@@ -1,23 +1,21 @@
 # Веб-портал Life Galaxy — отчёт QA (v1.2)
 
-Дата проверки: **2026-12-29, 20:44–21:44 (Europe/Moscow, UTC+3)** (первичный портальный прогон v1.2 20:44–20:59; повторный полный прогон после v1.3 «Колесо сфер» — 21:40–21:44, все портальные тесты зелёные)  
+Дата проверки: **2026-12-29, 20:44–21:51 (Europe/Moscow, UTC+3)** (первичный портальный прогон v1.2 20:44–20:59; финальный полный прогон после v1.3 «Колесо сфер» — 21:47–21:51, все портальные тесты зелёные)  
 Статус: **PASS (локальная верификация)** — веб-портал (root + GitHub Pages subpath `/life-galaxy/`),
 deep links, история браузера, синхронизация вкладок одного браузера, блок «Веб-портал в браузере»
 и полный регресс desktop 1440×900 + mobile 390×844 прошли на production-сборке.
 Онлайн-деплой из QA-сессии не выполнялся; **позже Lead задеплоил и проверил публичный URL** (см. раздел
-«Проверка живого GitHub Pages» ниже): workflow run `52579903663` — success, `https://alexanderb527.github.io/life-galaxy/`
-отдаёт приложение (HTTP 200, ассеты/манифест/SW под `/life-galaxy/`; это была версия v1.2 с 7 сферами до колеса v1.3).
-Внешний скриншот `desktop-portal-live-pages.png` (v1.2) удалён QA как устаревший после перехода на колесо v1.3;
-актуальный live-скриншот v1.3 после редеплоя может добавить Lead.
+«Проверка живого GitHub Pages» ниже): после v1.3 workflow run `52589242990` — success, `https://alexanderb527.github.io/life-galaxy/`
+отдаёт колесо сфер (HTTP 200, ассеты/манифест/SW под `/life-galaxy/`).
+Актуальный live-скриншот v1.3: `reports/screenshots/desktop-portal-live-pages.png` (добавлен Lead после редеплоя).
 Android APK/физические устройства — вне этого прогона (см. `reports/android-manual-checklist.md`).
 
-## Проверка живого GitHub Pages (Lead, 2026-12-29 ~21:05 MSK)
+## Проверка живого GitHub Pages (Lead, 2026-12-29 ~21:48 MSK, v1.3)
 
-- Workflow `Deploy Web Portal (GitHub Pages)` на коммите `6948777`: **success** (jobs Build PWA for /life-galaxy/ + Deploy to GitHub Pages).
-- `GET https://alexanderb527.github.io/life-galaxy/` → **200**, ссылки на `/life-galaxy/assets/index-gsLcp_de.js` (200), `/life-galaxy/assets/index-DojnRXqc.css` (200), `/life-galaxy/icon.svg` (200), `/life-galaxy/manifest.webmanifest` (200).
-- Manifest: `start_url=/life-galaxy/`, `scope=/life-galaxy/`, `display=standalone`, 3 иконки с путями `/life-galaxy/pwa-*.png`.
-- `sw.js` (200) содержит scope/precache под `/life-galaxy/`.
-- Headless Chrome (Playwright CLI) открыл живой URL, отрендерил «Галактику» с 7 сферами (v1.2); скриншот `desktop-portal-live-pages.png` позже удалён QA как устаревший после v1.3 (колесо, 8 сфер).
+- Workflow `Deploy Web Portal (GitHub Pages)` на коммите `6ca2583` (v1.3 «Колесо сфер»): **success** (run `52589242990`; jobs Build PWA for /life-galaxy/ + Deploy to GitHub Pages). Ранее v1.2: run `52579903663` success.
+- `GET https://alexanderb527.github.io/life-galaxy/` → **200**, ассеты и manifest/sw под `/life-galaxy/` (200).
+- Manifest: `start_url=/life-galaxy/`, `scope=/life-galaxy/`, `display=standalone`, 3 иконки с путями `/life-galaxy/pwa-*.png`; `sw.js` содержит scope/precache под `/life-galaxy/`.
+- Headless Chrome (Playwright CLI, свежий профиль) открыл живой URL: отрендерилось центральное колесо из 8 цветных секторов (Здоровье, Финансы, Карьера, Личностный рост, Духовность, Отдых, Отношения, Семья) с подписями-описаниями по бокам, без бокового списка; скриншот — `reports/screenshots/desktop-portal-live-pages.png`. Позже версия поднята до `0.2.0` (APK-релиз v0.2.0), код портала тот же.
 
 ## Окружение
 
@@ -27,7 +25,7 @@ Android APK/физические устройства — вне этого пр
 | Node.js / npm | v24.18.0 / 11.16.0 |
 | Playwright / Chrome | 1.66.1 / Google Chrome 159.0.8154.113 (`channel: 'chrome'`) |
 | Vite | 7.3.8 |
-| App version | 0.1.1 (`package.json`) |
+| App version | 0.1.1 на момент QA-прогона (`package.json`); после прогона поднята до 0.2.0 для релиза APK v0.2.0 |
 | Root preview | http://127.0.0.1:4173 (`npm run preview -- --port 4173 --strictPort --host 127.0.0.1`, base `/`) |
 | Subpath preview | динамический порт, `http://127.0.0.1:<port>/life-galaxy/` (тест 15, `APP_BASE=/life-galaxy/`) |
 
@@ -37,7 +35,7 @@ Android APK/физические устройства — вне этого пр
 |---|---|
 | `npm run build` | **PASS** — root base `/`: 89 модулей (включая колесо v1.3), PWA precache 15 entries; `index--uGK44f-.js`, `index-Wkfk50ZV.css`, `manifest.webmanifest`, `sw.js`. |
 | `npm test` | **PASS** — Vitest 4.1.12: 12 test files, **117 tests passed** (6.74s; включая `browserStorage.test.ts`, `tabSync.test.ts` и wheel/migration тесты). |
-| `npx playwright test --workers=1 --reporter=list` | **PASS** — 76 tests: **74 passed, 2 skipped, 0 failed** (3.3 min; включает 01/08/12/16 с колесом v1.3). Пропущены только статические `repo-privacy` тесты в mobile-проекте (выполняются один раз на desktop). |
+| `npx playwright test --workers=1 --reporter=list` | **PASS** — 76 tests: **74 passed, 2 skipped, 0 failed** (3.8 min; включает 01/08/12/16 с колесом v1.3). Пропущены только статические `repo-privacy` тесты в mobile-проекте (выполняются один раз на desktop). |
 | Подтест subpath-сборки | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` (в `test-results/pages-build-*`) + `vite preview` под `/life-galaxy/`, desktop+mobile; артефакт-каталог удаляется после теста. |
 
 Команды воспроизведения:
