@@ -403,7 +403,7 @@ export function SettingsPage() {
           {storageUsageText}
         </p>
         <p className="lg-muted lg-small">{storagePersistedText}</p>
-        {storageInfo?.supported && canPersist ? (
+        {storageInfo?.supported && canPersist && storageInfo.persisted !== true ? (
           <div className="daily-form-actions">
             <button
               type="button"
