@@ -1,0 +1,217 @@
+.goals-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.goals-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.goal-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.goal-node {
+  min-width: 0;
+}
+
+.goal-children {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.goal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-left: 3px solid var(--accent);
+  min-width: 0;
+}
+
+.goal-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goal-title-wrap {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.goal-title {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.goal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.goal-progress-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.goal-progress {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.goal-progress-caption {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.goal-progress-value {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.goal-overachieved {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgb(131 214 174 / 40%);
+  background: rgb(131 214 174 / 16%);
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.goal-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(128 183 255 / 12%);
+  overflow: hidden;
+}
+
+.goal-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.goal-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.goal-description {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.goal-detail-line {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.goal-metrics-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.goal-metrics-summary .lg-badge {
+  white-space: normal;
+}
+
+.goal-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.goal-stage-row {
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgb(13 21 40 / 60%);
+  min-width: 0;
+}
+
+.goal-stage-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.goal-stage-label input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  accent-color: var(--accent);
+}
+
+.goal-stage-done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.goal-stage-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.goal-stage-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.goal-stage-editor-row .lg-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}

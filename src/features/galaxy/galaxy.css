@@ -1,0 +1,488 @@
+.galaxy-page {
+  gap: 14px;
+}
+
+.galaxy-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.galaxy-view-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.galaxy-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.galaxy-map-area {
+  min-width: 0;
+}
+
+.galaxy-map {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #090e1e;
+  box-shadow: var(--shadow-card);
+}
+
+.galaxy-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font);
+}
+
+.galaxy-zoom-layer {
+  transform-origin: 180px 180px;
+  transform-box: view-box;
+  transition: transform 420ms cubic-bezier(0.22, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+.sphere-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.sphere-node:hover .sphere-glow {
+  opacity: 0.24;
+}
+
+.sphere-node:hover .sphere-ring {
+  stroke-opacity: 0.85;
+}
+
+.sphere-node:focus-visible .sphere-ring {
+  stroke: #e5ebff;
+  stroke-opacity: 1;
+  stroke-width: 2.4;
+  stroke-dasharray: none;
+}
+
+.sphere-label {
+  pointer-events: none;
+  user-select: none;
+}
+
+.galaxy-side {
+  padding: 12px 14px 14px;
+  min-width: 0;
+}
+
+.galaxy-side-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.galaxy-side-head h2 {
+  font-size: 16px;
+}
+
+.sphere-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sphere-list-empty {
+  padding: 10px 4px;
+}
+
+.sphere-list-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.sphere-list-item:hover {
+  border-color: var(--border-strong);
+  background: #17233b;
+}
+
+.sphere-list-item.is-active {
+  border-color: var(--accent);
+  background: rgb(128 183 255 / 12%);
+}
+
+.sphere-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 10px;
+  box-shadow: 0 0 10px rgb(255 255 255 / 25%);
+}
+
+.sphere-dot--lg {
+  width: 14px;
+  height: 14px;
+  flex-basis: 14px;
+}
+
+.sphere-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sphere-item-name {
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.sphere-item-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sphere-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sphere-panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sphere-back {
+  padding-left: 8px;
+}
+
+.sphere-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sphere-panel-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.sphere-panel-title {
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+
+.sphere-panel-description {
+  color: var(--text-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sphere-tabs {
+  padding-top: 2px;
+}
+
+.sphere-tabpanel {
+  min-width: 0;
+}
+
+.sphere-simple-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sphere-simple-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-soft);
+  min-width: 0;
+}
+
+.sphere-simple-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sphere-simple-title {
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.sphere-simple-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.sphere-note-body {
+  margin: 2px 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sphere-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sphere-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.sphere-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-soft);
+  min-width: 0;
+}
+
+.sphere-summary-card--wide {
+  grid-column: 1 / -1;
+}
+
+.sphere-summary-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sphere-summary-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sphere-results-title {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.sphere-goal-progress-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sphere-goal-progress-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgb(13 21 40 / 50%);
+  min-width: 0;
+}
+
+.sphere-goal-progress-title {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.sphere-goal-progress-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Modal dialogs (shared across galaxy / goals / measurements) */
+
+.gx-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(4 8 18 / 74%);
+  backdrop-filter: blur(4px);
+  overflow-y: auto;
+}
+
+.gx-modal {
+  width: min(100%, 520px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  min-width: 0;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(180deg, #17233b, #131d33);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 55%);
+}
+
+.gx-modal--wide {
+  width: min(100%, 720px);
+}
+
+.gx-modal-title {
+  margin-bottom: 12px;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+
+.gx-modal-text {
+  margin-bottom: 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.gx-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.gx-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gx-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gx-field-wide {
+  grid-column: 1 / -1;
+}
+
+.gx-textarea-sm {
+  min-height: 72px;
+}
+
+.gx-form-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgb(255 138 138 / 35%);
+  background: rgb(255 138 138 / 10%);
+}
+
+@media (min-width: 900px) {
+  .galaxy-layout {
+    display: grid;
+    align-items: start;
+    gap: 16px;
+  }
+
+  .galaxy-layout:not(.has-panel) {
+    grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
+    grid-template-areas: 'map side';
+  }
+
+  .galaxy-layout:not(.has-panel) .galaxy-map-area {
+    grid-area: map;
+  }
+
+  .galaxy-layout:not(.has-panel) .galaxy-side {
+    grid-area: side;
+  }
+
+  .galaxy-layout[data-view='list']:not(.has-panel) {
+    grid-template-columns: minmax(0, 0.85fr) minmax(280px, 1.15fr);
+  }
+
+  .galaxy-layout.has-panel {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    grid-template-areas:
+      'map panel'
+      'side panel';
+  }
+
+  .galaxy-layout.has-panel .galaxy-map-area {
+    grid-area: map;
+  }
+
+  .galaxy-layout.has-panel .sphere-panel {
+    grid-area: panel;
+  }
+
+  .galaxy-layout.has-panel .galaxy-side {
+    grid-area: side;
+  }
+}
+
+@media (max-width: 600px) {
+  .gx-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gx-field-wide {
+    grid-column: auto;
+  }
+
+  .gx-modal-backdrop {
+    padding: 10px;
+  }
+
+  .gx-modal {
+    max-height: calc(100dvh - 20px);
+    padding: 14px;
+  }
+}
