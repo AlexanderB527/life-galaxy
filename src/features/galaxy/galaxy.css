@@ -779,19 +779,46 @@
   }
 }
 
-@media (max-width: 760px) {
-  /* On narrow screens the popover flows under the SVG inside the same map card:
-     all constellation stars stay unobstructed and clickable. */
+@media (max-width: 640px) {
+  /* Compact bottom sheet inside the map; the zoom transform reserves its height
+     (see SpiralGalaxy useLayoutEffect) so no star or add button sits behind it. */
   .spiral-map.has-popover .goal-popover {
-    position: static !important;
+    position: absolute !important;
     top: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    left: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
     width: auto;
     max-width: none;
-    max-height: none;
-    margin: 8px;
+    max-height: 190px;
+    margin: 0;
+    padding: 6px 10px;
+    gap: 4px;
+  }
+
+  .spiral-map.has-popover .goal-popover-title {
+    padding-top: 6px;
+    font-size: 14px;
+  }
+
+  .spiral-map.has-popover .goal-popover-description {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .spiral-map.has-popover .goal-popover-badges .lg-badge {
+    min-height: 20px;
+    padding: 1px 8px;
+    font-size: 11px;
+  }
+
+  .spiral-map.has-popover .goal-popover-progress-value {
+    font-size: 15px;
+  }
+
+  .spiral-map.has-popover .goal-popover-actions .lg-btn {
+    padding: 6px 10px;
+    font-size: 13px;
   }
 }
 

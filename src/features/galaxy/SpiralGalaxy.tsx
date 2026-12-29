@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Goal, Sphere } from '../../domain';
 import {
   CONSTELLATION_BASE_SCALE,
@@ -76,6 +76,8 @@ export function SpiralGalaxy({
   } | null>(null);
   const [editGoal, setEditGoal] = useState<Goal | null>(null);
   const [popoverClosed, setPopoverClosed] = useState(false);
+  const [popoverInset, setPopoverInset] = useState(0);
+  const mapRef = useRef<HTMLDivElement>(null);
   const suppressedGoalRef = useRef<string | null>(null);
   const lastGoalRef = useRef<string | null | undefined>(undefined);
   const prevSphereRef = useRef<string | null | undefined>(undefined);
@@ -118,9 +120,50 @@ export function SpiralGalaxy({
   const system = selectedSphere
     ? buildConstellationSystem(sphereGoals, selectedSphere.name)
     : null;
+  const selectedGoal = selectedGoalId
+    ? goals.find((goal) => goal.id === selectedGoalId) ?? null
+    : null;
+  const showPopover = Boolean(selectedGoal && selectedSphere && !popoverClosed);
+
+  // On narrow screens the popover is a bottom sheet inside the map; reserve its
+  // height (plus a gap) in viewBox units so the zoomed star system fits above it.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const mapEl = mapRef.current;
+      if (!mapEl) return;
+      const narrow =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(max-width: 640px)').matches;
+      const popEl = mapEl.querySelector('[data-testid="goal-popover"]');
+      if (!showPopover || !narrow || !popEl) {
+        setPopoverInset((prev) => (prev === 0 ? prev : 0));
+        return;
+      }
+      const mapRect = mapEl.getBoundingClientRect();
+      const popRect = popEl.getBoundingClientRect();
+      if (mapRect.height <= 0 || popRect.height <= 0) return;
+      const reservedCss = mapRect.bottom - popRect.top + 8;
+      const usableCss = Math.max(70, mapRect.height - reservedCss);
+      const insetUser = Math.round(
+        (1 - usableCss / mapRect.height) * SPIRAL_VIEWBOX.height,
+      );
+      setPopoverInset((prev) => (Math.abs(prev - insetUser) > 1 ? insetUser : prev));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [showPopover, selectedGoalId, popoverClosed, goals, spheres.length, selectedSphereId]);
+
+  const effectiveInset = showPopover ? popoverInset : 0;
   const zoom =
     selectedPlacement && system
-      ? computeSystemZoom(system.bounds, selectedPlacement.x, selectedPlacement.y)
+      ? computeSystemZoom(
+          system.bounds,
+          selectedPlacement.x,
+          selectedPlacement.y,
+          SPIRAL_VIEWBOX,
+          effectiveInset,
+        )
       : { scale: 1, tx: 0, ty: 0 };
   const zoomTransform = `translate(${zoom.tx.toFixed(2)}px, ${zoom.ty.toFixed(2)}px) scale(${zoom.scale.toFixed(3)})`;
 
@@ -141,10 +184,6 @@ export function SpiralGalaxy({
     return { sphere, placement, layout: buildMapGoalLayout(sphereMapGoals) };
   });
 
-  const selectedGoal = selectedGoalId
-    ? goals.find((goal) => goal.id === selectedGoalId) ?? null
-    : null;
-  const showPopover = Boolean(selectedGoal && selectedSphere && !popoverClosed);
   let popoverStyle: CSSProperties | undefined;
   if (selectedGoal && selectedPlacement && system) {
     const goalWorld = nodePositions.get(selectedGoal.id) ?? {
@@ -179,6 +218,7 @@ export function SpiralGalaxy({
     <>
       <div className="spiral-galaxy-wrap">
         <div
+          ref={mapRef}
           className={`galaxy-map spiral-map${showPopover ? ' has-popover' : ''}`}
           data-testid="galaxy-map"
           role="group"

@@ -483,6 +483,7 @@ export function computeSystemZoom(
   originX: number,
   originY: number,
   view: { width: number; height: number } = SPIRAL_VIEWBOX,
+  insetBottom = 0,
 ): SystemZoom {
   const worldMinX = originX + bounds.minX;
   const worldMaxX = originX + bounds.maxX;
@@ -490,15 +491,16 @@ export function computeSystemZoom(
   const worldMaxY = originY + bounds.maxY;
   const width = Math.max(1, worldMaxX - worldMinX);
   const height = Math.max(1, worldMaxY - worldMinY);
+  const usableHeight = Math.max(120, view.height - Math.max(0, insetBottom));
   const scale = Math.max(
     ZOOM_MIN_SCALE,
-    Math.min(ZOOM_MAX_SCALE, view.width / width, view.height / height),
+    Math.min(ZOOM_MAX_SCALE, view.width / width, usableHeight / height),
   );
   const centerX = (worldMinX + worldMaxX) / 2;
   const centerY = (worldMinY + worldMaxY) / 2;
   return {
     scale,
     tx: view.width / 2 - scale * centerX,
-    ty: view.height / 2 - scale * centerY,
+    ty: usableHeight / 2 - scale * centerY,
   };
 }
