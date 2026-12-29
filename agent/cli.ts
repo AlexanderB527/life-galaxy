@@ -14,7 +14,9 @@ function parseArgs(argv: string[]): ParsedArgs {
   const flags: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg.startsWith('--')) {
+    if (arg === '-h') {
+      flags.h = true;
+    } else if (arg.startsWith('--')) {
       const body = arg.slice(2);
       const eq = body.indexOf('=');
       if (eq >= 0) {
@@ -89,8 +91,14 @@ const USAGE = `Life Galaxy agent CLI
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  if (args.positional.length === 0 || args.flags.help === true || args.positional[0] === 'help') {
-    if (args.positional.length === 0) throw new Error('Не указана команда. Используйте --help');
+  if (args.flags.help !== undefined || args.flags.h !== undefined) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  if (args.positional.length === 0) {
+    throw new Error('Не указана команда. Используйте --help');
+  }
+  if (args.positional[0] === 'help') {
     process.stdout.write(`${USAGE}\n`);
     return;
   }

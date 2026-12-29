@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -175,6 +176,31 @@ describe('agent CLI', () => {
     },
     60000,
   );
+
+  it('prints help and exits 0 for --help/-h/help regardless of other args', async () => {
+    const dataPath = await tempDataPath();
+    for (const args of [
+      ['--help'],
+      ['--help', 'junk'],
+      ['-h'],
+      ['help'],
+      ['no-such-command', '--help'],
+      ['goals', 'add', '-h'],
+    ]) {
+      const result = runCli(dataPath, args);
+      expect(result.status, `${args.join(' ')}: ${result.stderr}`).toBe(0);
+      expect(result.stderr).toBe('');
+      expect(result.stdout).toContain('Life Galaxy agent CLI');
+      expect(result.stdout).toContain('overview');
+      expect(result.stdout).toContain('import <file.json>');
+      expect(existsSync(dataPath)).toBe(false);
+    }
+
+    const missing = runCli(dataPath, []);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toMatch(/Не указана команда/);
+    expect(missing.stderr).toMatch(/--help/);
+  }, 60000);
 
   it('writes errors to stderr and exits non-zero on invalid input', async () => {
     const dataPath = await tempDataPath();

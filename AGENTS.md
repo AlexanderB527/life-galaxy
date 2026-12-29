@@ -35,6 +35,12 @@
 - Независимая приёмка — за владельцем/ChatGPT по фактическому diff и запуску проверок; статус сессии или агента не является приёмкой.
 - Секреты и пароли не выводить в логи, чаты и коммиты.
 
+## AI-агенты (v2.0)
+- Интеграция для агентов — локальный MCP-сервер `agent/mcp-server.ts` (`npm run mcp`) и CLI `agent/cli.ts` (`npm run agent -- ...`); данные в `data/life-galaxy.json` (env `LIFE_GALAXY_DATA`), формат — Backup JSON (`schemaVersion: 1`). Файл в `.gitignore`; реальные личные данные не коммитить и не выводить в логи/отчёты.
+- Инструменты работают через `agent/fileStore.ts` (валидация `validateBackup`/доменные валидаторы, атомарная запись, ошибки не меняют файл). Новые инструменты добавлять в `agent/tools.ts` + `agent/mcp-server.ts` + тесты `agent/*.test.ts`.
+- Настройки → «AI-агенты»: файл-мост File System Access API (`src/features/settings/agentBridgeManager.ts`) синхронизирует IndexedDB и подключённый JSON-файл; на Android/в других браузерах — экспорт/импорт JSON. Сеть для AI не используется.
+- Конфиг OpenCode: MCP-сервер `life-galaxy` зарегистрирован в `~/.config/opencode/opencode.jsonc` (бэкап рядом). При изменении команды запуска/пути данных обновить README, `reports/ai-agents.md` и конфиг.
+
 ## Команды
 ```bash
 npm ci

@@ -71,6 +71,25 @@ npm run test:e2e   # Playwright (сам поднимает preview на 127.0.0.
 - Настройки → «Веб-портал в браузере»: локальность данных, отсутствие синхронизации, оценка использования хранилища и кнопка «Защитить данные от очистки» (`navigator.storage.persist()`, если поддерживается).
 - PWA-обновление веб-версии происходит автоматически при перезагрузке (service worker `autoUpdate`); обновление APK — вручную кнопкой в настройках.
 
+## AI-агенты (MCP-сервер и локальный файл данных)
+
+AI-агенты могут читать, добавлять и редактировать данные Life Galaxy через локальный **MCP-сервер (stdio)** и общий JSON-файл. Облако, аккаунты и сетевые AI API не используются: доступ идёт только к локальному файлу, который вы явно указали.
+
+- **Данные агентов:** `data/life-galaxy.json` (или путь из env `LIFE_GALAXY_DATA`); формат — тот же JSON-бэкап (`format: "life-galaxy-backup"`, `schemaVersion: 1`). Файл в `.gitignore`; реальные личные данные не коммитить. Если файла нет, он создаётся с 6 стартовыми сферами; записи атомарные, валидация как в приложении.
+- **MCP-сервер:** `npm run mcp` (stdio; для OpenCode лучше прямой запуск без npm-баннера):
+  ```jsonc
+  "life-galaxy": {
+    "type": "local",
+    "command": ["node", "D:/Life-Galaxy/node_modules/tsx/dist/cli.mjs", "D:/Life-Galaxy/agent/mcp-server.ts"],
+    "cwd": "D:/Life-Galaxy",
+    "environment": { "LIFE_GALAXY_DATA": "D:/Life-Galaxy/data/life-galaxy.json" }
+  }
+  ```
+  Сервер зарегистрирован в `~/.config/opencode/opencode.jsonc` (бэкап конфига рядом). **33 инструмента:** чтение (`get_overview`, `get_state`, список сфер/целей/измерений/задач/привычек/заметок, `get_habit_day`, `quarter_review`), CRUD сфер (`create/update/archive/delete_sphere`), целей (`create/update/delete_goal`), измерений (`add/update/delete_measurement`), задач (`create_task`, `set_task_status`, `reschedule_task`, `delete_task`), привычек (`create/update/delete_habit`, `set_habit_mode`, `set_habit_mark`), заметок (`create/update/delete_note`), полная замена (`import_state`).
+- **CLI:** `npm run agent -- --help` / `npm run agent -- overview|get|spheres list|goals list|add|tasks list|add|status|notes list|add|search|measurements add|list|import <file>` (JSON в stdout).
+- **Настройки → «AI-агенты»:** инструкция и fallback через экспорт/импорт JSON; в Chrome/Edge на компьютере — «Подключить файл агента» (File System Access API): локальные изменения пишутся в файл, изменения файла агентом подхватываются в приложение; невалидный файл не перезаписывается. На Android и в остальных браузерах доступен только ручной экспорт/импорт.
+- Подробности и ограничения — `reports/ai-agents.md`.
+
 ## Android APK, релизы и обновления
 
 - Приложение: `capacitor.config.ts` (`ru.lifegalaxy.app`, `webDir: dist`), проект `android/**`.
