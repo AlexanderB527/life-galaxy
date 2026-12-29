@@ -1,0 +1,106 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Version source of truth: package.json at the repo root. CI checks the git tag against it
+// and passes -PversionName / -PversionCode; the fallback keeps local builds in sync.
+def packageJsonFile = rootProject.file('../package.json')
+def packageVersion = '0.1.0'
+if (packageJsonFile.exists()) {
+    def versionMatcher = (packageJsonFile.text =~ /"version"\s*:\s*"([^"]+)"/)
+    if (versionMatcher.find()) {
+        packageVersion = versionMatcher.group(1)
+    }
+}
+def appVersionName = (project.findProperty('versionName') ?: packageVersion).toString().replaceFirst(/^v/, '')
+def appVersionParts = appVersionName.tokenize('.').collect { (it.replaceAll(/[^0-9].*$/, '') ?: '0') as int }
+def computedVersionCode = appVersionParts[0] * 10000 + (appVersionParts.size() > 1 ? appVersionParts[1] : 0) * 100 + (appVersionParts.size() > 2 ? appVersionParts[2] : 0)
+def appVersionCode = (project.findProperty('versionCode') ?: computedVersionCode) as int
+
+// Signing material is injected by CI from GitHub Secrets as environment variables;
+// nothing secret is stored in the repository.
+def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def keystorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def keyAlias = System.getenv('ANDROID_KEY_ALIAS')
+def keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+def hasReleaseKeystore = keystorePath && keystorePassword && keyAlias && keyPassword
+
+android {
+    namespace = "ru.lifegalaxy.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "ru.lifegalaxy.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode appVersionCode
+        versionName appVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseKeystore) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAlias
+                keyPassword keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def wantsRelease = graph.allTasks.any { it.name in ['assembleRelease', 'bundleRelease'] }
+    if (wantsRelease) {
+        def missing = []
+        if (!keystorePath) missing << 'ANDROID_KEYSTORE_PATH'
+        if (!keystorePassword) missing << 'ANDROID_KEYSTORE_PASSWORD'
+        if (!keyAlias) missing << 'ANDROID_KEY_ALIAS'
+        if (!keyPassword) missing << 'ANDROID_KEY_PASSWORD'
+        if (missing) {
+            throw new GradleException("Release signing is not configured. Missing: ${missing.join(', ')}")
+        }
+        if (!new File(keystorePath).exists()) {
+            throw new GradleException("Release keystore not found at ANDROID_KEYSTORE_PATH")
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

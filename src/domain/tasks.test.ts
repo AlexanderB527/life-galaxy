@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changeTaskStatus,
+  computeTaskStats,
+  createTask,
+  getTasksForDate,
+  getTasksInRange,
+  rescheduleTask,
+  validateTask,
+} from './index';
+import type { Goal, Task } from './index';
+
+const T0 = '2026-01-01T09:00:00.000Z';
+const T1 = '2026-01-02T10:00:00.000Z';
+const T2 = '2026-01-03T11:00:00.000Z';
+
+function makeGoal(id = 'g1'): Goal {
+  return {
+    id,
+    sphereId: 's1',
+    parentId: null,
+    horizon: 'year',
+    title: 'Цель',
+    description: '',
+    reason: '',
+    startState: '',
+    targetState: '',
+    metricType: 'numeric',
+    unit: '',
+    direction: 'increase',
+    baseline: 0,
+    target: 100,
+    stages: [],
+    status: 'active',
+    startDate: null,
+    targetDate: null,
+    createdAt: T0,
+    updatedAt: T0,
+  };
+}
+
+function makeTask(overrides: Partial<Task> = {}): Task {
+  return {
+    id: 't1',
+    title: 'Задача',
+    description: '',
+    date: '2026-01-10',
+    goalId: null,
+    status: 'planned',
+    history: [],
+    createdAt: T0,
+    updatedAt: T0,
+    ...overrides,
+  };
+}
+
+describe('createTask and validateTask', () => {
+  it('createTask applies defaults', () => {
+    const task = createTask({ title: 'Сделать зарядку', date: '2026-01-10' }, T0);
+    expect(task.id.trim().length).toBeGreaterThan(0);
+    expect(task.title).toBe('Сделать зарядку');
+    expect(task.description).toBe('');
+    expect(task.goalId).toBeNull();
+    expect(task.date).toBe('2026-01-10');
+    expect(task.status).toBe('planned');
+    expect(task.history).toEqual([]);
+    expect(task.createdAt).toBe(T0);
+    expect(task.updatedAt).toBe(T0);
+  });
+
+  it('createTask keeps provided description and goalId and uses current time by default', () => {
+    const task = createTask({
+      title: 'Задача',
+      description: 'Описание',
+      date: '2026-02-01',
+      goalId: 'g1',
+    });
+    expect(task.description).toBe('Описание');
+    expect(task.goalId).toBe('g1');
+    expect(Number.isNaN(Date.parse(task.createdAt))).toBe(false);
+    expect(task.createdAt).toBe(task.updatedAt);
+  });
+
+  it('createTask throws on invalid date', () => {
+    expect(() => createTask({ title: 'x', date: '2025-02-29' })).toThrow();
+    expect(() => createTask({ title: 'x', date: '10.01.2026' })).toThrow();
+    expect(() => createTask({ title: 'x', date: '' })).toThrow();
+  });
+
+  it('validateTask checks title, date, goal link and status', () => {
+    const goals = [makeGoal('g1')];
+    expect(validateTask(makeTask(), goals)).toEqual([]);
+    expect(validateTask(makeTask({ goalId: 'g1' }), goals)).toEqual([]);
+    expect(validateTask(makeTask({ title: '  ' }), goals).length).toBeGreaterThan(0);
+    expect(validateTask(makeTask({ date: '2026-02-30' }), goals).length).toBeGreaterThan(0);
+    expect(validateTask(makeTask({ goalId: 'missing' }), goals).length).toBeGreaterThan(0);
+    expect(
+      validateTask(makeTask({ status: 'unknown' as unknown as Task['status'] }), goals).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('task status and reschedule history', () => {
+  it('changeTaskStatus returns the same object for the same status', () => {
+    const task = makeTask();
+    expect(changeTaskStatus(task, 'planned', T1)).toBe(task);
+  });
+
+  it('changeTaskStatus appends a status history event and does not mutate the original', () => {
+    const task = makeTask();
+    const done = changeTaskStatus(task, 'done', T1);
+    expect(done).not.toBe(task);
+    expect(done.status).toBe('done');
+    expect(done.updatedAt).toBe(T1);
+    expect(done.history).toHaveLength(1);
+    expect(done.history[0]).toMatchObject({
+      type: 'status',
+      at: T1,
+      from: 'planned',
+      to: 'done',
+    });
+    expect(done.history[0].id.trim().length).toBeGreaterThan(0);
+    expect(task.status).toBe('planned');
+    expect(task.history).toEqual([]);
+
+    const cancelled = changeTaskStatus(done, 'cancelled', T2);
+    expect(cancelled.status).toBe('cancelled');
+    expect(cancelled.history).toHaveLength(2);
+    expect(cancelled.history[1]).toMatchObject({
+      type: 'status',
+      at: T2,
+      from: 'done',
+      to: 'cancelled',
+    });
+    expect(cancelled.history[0].id).not.toBe(cancelled.history[1].id);
+  });
+
+  it('rescheduleTask records old and new date and keeps status', () => {
+    const task = makeTask({ date: '2026-01-10' });
+    const moved = rescheduleTask(task, '2026-01-11', T1);
+    expect(moved).not.toBe(task);
+    expect(moved.date).toBe('2026-01-11');
+    expect(moved.status).toBe('planned');
+    expect(moved.updatedAt).toBe(T1);
+    expect(moved.history).toHaveLength(1);
+    expect(moved.history[0]).toMatchObject({
+      type: 'reschedule',
+      at: T1,
+      fromDate: '2026-01-10',
+      toDate: '2026-01-11',
+    });
+    expect(moved.history[0].id.trim().length).toBeGreaterThan(0);
+    expect(task.date).toBe('2026-01-10');
+    expect(task.history).toEqual([]);
+  });
+
+  it('rescheduleTask returns same object for same date and throws for done or invalid date', () => {
+    const task = makeTask();
+    expect(rescheduleTask(task, '2026-01-10', T1)).toBe(task);
+    expect(() => rescheduleTask(task, '2025-02-29', T1)).toThrow();
+
+    const done = changeTaskStatus(task, 'done', T1);
+    expect(() => rescheduleTask(done, '2026-01-12', T2)).toThrow(
+      'Выполненную задачу нельзя переносить',
+    );
+    // Cancelled tasks may still be rescheduled.
+    const cancelled = changeTaskStatus(task, 'cancelled', T1);
+    expect(rescheduleTask(cancelled, '2026-01-12', T2).date).toBe('2026-01-12');
+    expect(rescheduleTask(cancelled, '2026-01-12', T2).status).toBe('cancelled');
+  });
+});
+
+describe('task stats and queries', () => {
+  it('computeTaskStats excludes cancelled from denominator and handles empty', () => {
+    expect(computeTaskStats([])).toEqual({
+      planned: 0,
+      done: 0,
+      cancelled: 0,
+      active: 0,
+      percent: null,
+    });
+    const tasks = [
+      makeTask({ id: 'a', status: 'planned' }),
+      makeTask({ id: 'b', status: 'done' }),
+      makeTask({ id: 'c', status: 'cancelled' }),
+    ];
+    expect(computeTaskStats(tasks)).toEqual({
+      planned: 1,
+      done: 1,
+      cancelled: 1,
+      active: 2,
+      percent: 50,
+    });
+    const allCancelled = [
+      makeTask({ id: 'a', status: 'cancelled' }),
+      makeTask({ id: 'b', status: 'cancelled' }),
+    ];
+    expect(computeTaskStats(allCancelled)).toEqual({
+      planned: 0,
+      done: 0,
+      cancelled: 2,
+      active: 0,
+      percent: null,
+    });
+    const plannedOnly = [makeTask({ id: 'a', status: 'planned' })];
+    expect(computeTaskStats(plannedOnly).percent).toBe(0);
+    const twoOfThree = [
+      makeTask({ id: 'a', status: 'done' }),
+      makeTask({ id: 'b', status: 'done' }),
+      makeTask({ id: 'c', status: 'planned' }),
+    ];
+    expect(computeTaskStats(twoOfThree).percent).toBeCloseTo(200 / 3);
+  });
+
+  it('getTasksForDate and getTasksInRange filter by date inclusively', () => {
+    const tasks = [
+      makeTask({ id: 'jan14', date: '2026-01-14' }),
+      makeTask({ id: 'jan15', date: '2026-01-15' }),
+      makeTask({ id: 'jan20', date: '2026-01-20' }),
+      makeTask({ id: 'feb15', date: '2026-02-15' }),
+      makeTask({ id: 'feb16', date: '2026-02-16' }),
+    ];
+    expect(getTasksForDate(tasks, '2026-01-20').map((t) => t.id)).toEqual(['jan20']);
+    expect(getTasksForDate(tasks, '2026-03-01')).toEqual([]);
+    const range = { start: '2026-01-15', end: '2026-02-15' };
+    expect(getTasksInRange(tasks, range).map((t) => t.id)).toEqual(['jan15', 'jan20', 'feb15']);
+    const week = { start: '2026-01-19', end: '2026-01-25' };
+    expect(getTasksInRange(tasks, week).map((t) => t.id)).toEqual(['jan20']);
+  });
+});
