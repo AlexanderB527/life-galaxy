@@ -1,6 +1,6 @@
 # E2E summary — Life Galaxy (QA)
 
-Дата финального прогона: **2026-12-29, 20:51–20:55 (Europe/Moscow, UTC+3)**  
+Дата финального прогона: **2026-12-29, 20:55–20:59 (Europe/Moscow, UTC+3)**  
 Статус: **full e2e suite PASS** на production-сборке (desktop 1440×900 + mobile 390×844),
 включая **веб-портал v1.2** (deep links, история, tab-sync, блок настроек, subpath `/life-galaxy/`).
 Проверено на рабочем дереве после мержа `core`, `release`, `ui-galaxy`, `ui-daily` и портальных задач v1.2;
@@ -24,9 +24,9 @@ APK/обновление на физических Android-устройства�
 | Команда | Результат |
 |---|---|
 | `npm run build` | **PASS** — `tsc --noEmit` + `vite build`, 88 модулей, PWA precache 15 entries, сгенерированы `dist/sw.js`, `dist/manifest.webmanifest`; ассеты `index-CTG2bUuq.js`, `index-DojnRXqc.css`, `web-*.js`. |
-| `npm test` | **PASS** — Vitest 4.1.12: 11 test files, **109 tests passed** (2.77s; включая `browserStorage.test.ts`, `tabSync.test.ts`). |
-| `npm run typecheck` | **PASS** (входит в `npm run build`; `tsc --noEmit` покрывает `src`, `tests`, `playwright.config.ts`). |
-| `npx playwright test --workers=1 --reporter=list` | **PASS** — 72 tests: **70 passed, 2 skipped, 0 failed** (3.1 min), последовательно, без конфликтов порта. Skipped — статические repo-privacy тесты в mobile-проекте (выполняются один раз в desktop-chrome по дизайну). |
+| `npm test` | **PASS** — Vitest 4.1.12: 11 test files, **109 tests passed** (2.92s; включая `browserStorage.test.ts`, `tabSync.test.ts`). |
+| `npm run typecheck` | **PASS** (отдельно и в составе `npm run build`; `tsc --noEmit` покрывает `src`, `tests`, `playwright.config.ts`). |
+| `npx playwright test --workers=1 --reporter=list` | **PASS** — 72 tests: **70 passed, 2 skipped, 0 failed** (3.2 min), последовательно, без конфликтов порта. Skipped — статические repo-privacy тесты в mobile-проекте (выполняются один раз в desktop-chrome по дизайну). |
 | Subpath-сборка `/life-galaxy/` (внутри `15-pages-subpath.spec.ts`) | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` + preview под `/life-galaxy/`; manifest/SW/offline/активы под subpath, desktop+mobile. |
 
 Web-сервер для e2e: `npm run preview -- --port 4173 --strictPort --host 127.0.0.1`
@@ -71,8 +71,8 @@ npx playwright test --workers=1
 - Тесты: `tests/e2e/**` (17 spec-файлов + `helpers.ts`), контракт селекторов `tests/e2e/SELECTORS.md`.
 - Конфиг: `playwright.config.ts`.
 - Отчёты: `reports/e2e-summary.md`, `reports/web-portal.md`, `reports/android-manual-checklist.md`.
-- Скриншоты свежей production-сборки (30 PNG, `reports/screenshots/`):
-  - desktop: `desktop-galaxy-empty-profile.png`, `desktop-galaxy-sphere-panel.png`, `desktop-today-tasks-statuses.png`, `desktop-today-habits.png`, `desktop-notes-created.png`, `desktop-offline-notes.png`, `desktop-a11y-{galaxy,today,results,notes,settings}.png`, `desktop-smoke-galaxy.png`, `desktop-portal-galaxy-goal-deeplink.png`, `desktop-portal-today-week-deeplink.png`, `desktop-settings-web-portal.png`.
+- Скриншоты свежей production-сборки (30 PNG автоматических + 1 внешний `desktop-portal-live-pages.png`, всего 31 в `reports/screenshots/`):
+  - desktop: `desktop-galaxy-empty-profile.png`, `desktop-galaxy-sphere-panel.png`, `desktop-today-tasks-statuses.png`, `desktop-today-habits.png`, `desktop-notes-created.png`, `desktop-offline-notes.png`, `desktop-a11y-{galaxy,today,results,notes,settings}.png`, `desktop-smoke-galaxy.png`, `desktop-portal-galaxy-goal-deeplink.png`, `desktop-portal-today-week-deeplink.png`, `desktop-settings-web-portal.png`; `desktop-portal-live-pages.png` — скриншот живого GitHub Pages (не из автоматического suite; добавлен внешним прогоном Lead, QA онлайн-деплой не верифицировал).
   - mobile: `mobile-galaxy-empty-profile.png`, `mobile-galaxy-sphere-panel.png`, `mobile-today-tasks-statuses.png`, `mobile-today-habits.png`, `mobile-notes-created.png`, `mobile-offline-notes.png`, `mobile-a11y-{galaxy,today,results,notes,settings}.png`, `mobile-smoke-galaxy.png`, `mobile-portal-galaxy-goal-deeplink.png`, `mobile-portal-today-week-deeplink.png`, `mobile-settings-web-portal.png`.
 - HTML-отчёт Playwright и артефакты прогона: `playwright-report/`, `test-results/` (gitignored, не коммитятся).
 

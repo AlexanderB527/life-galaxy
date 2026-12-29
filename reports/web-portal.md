@@ -1,6 +1,6 @@
 # Веб-портал Life Galaxy — отчёт QA (v1.2)
 
-Дата проверки: **2026-12-29, 20:44–20:55 (Europe/Moscow, UTC+3)** (сборка/юнит-тесты 20:44–20:49, финальный полный Playwright-прогон 20:51–20:55)  
+Дата проверки: **2026-12-29, 20:44–20:59 (Europe/Moscow, UTC+3)** (сборка/юнит-тесты 20:44–20:55, финальный полный Playwright-прогон 20:56–20:59)  
 Статус: **PASS (локальная верификация)** — веб-портал (root + GitHub Pages subpath `/life-galaxy/`),
 deep links, история браузера, синхронизация вкладок одного браузера, блок «Веб-портал в браузере»
 и полный регресс desktop 1440×900 + mobile 390×844 прошли на production-сборке.
@@ -34,8 +34,8 @@ Android APK/физические устройства — вне этого пр
 | Команда | Результат |
 |---|---|
 | `npm run build` | **PASS** — root base `/`: 88 модулей, PWA precache 15 entries; `dist/index-*.js`, `dist/index-*.css`, `dist/manifest.webmanifest`, `dist/sw.js`. |
-| `npm test` | **PASS** — Vitest 4.1.12: 11 test files, **109 tests passed** (включая новые unit-тесты `browserStorage.test.ts`, `tabSync.test.ts`). |
-| `npx playwright test --workers=1 --reporter=list` | **PASS** — 72 tests: **70 passed, 2 skipped, 0 failed** (3.1 min). Пропущены только статические `repo-privacy` тесты в mobile-проекте (выполняются один раз на desktop). |
+| `npm test` | **PASS** — Vitest 4.1.12: 11 test files, **109 tests passed** (2.92s; включая новые unit-тесты `browserStorage.test.ts`, `tabSync.test.ts`). |
+| `npx playwright test --workers=1 --reporter=list` | **PASS** — 72 tests: **70 passed, 2 skipped, 0 failed** (3.2 min). Пропущены только статические `repo-privacy` тесты в mobile-проекте (выполняются один раз на desktop). |
 | Подтест subpath-сборки | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` (в `test-results/pages-build-*`) + `vite preview` под `/life-galaxy/`, desktop+mobile; артефакт-каталог удаляется после теста. |
 
 Команды воспроизведения:
@@ -135,8 +135,10 @@ npx playwright test --workers=1
 
 ## Ограничения
 
-- **Онлайн GitHub Pages** (`https://alexanderb527.github.io/life-galaxy/`) не проверялся: деплой выполняется
-  workflow после push Lead; локально проверена идентичная subpath-сборка и конфигурация workflow.
+- **Онлайн GitHub Pages** (`https://alexanderb527.github.io/life-galaxy/`) не проверялся средствами QA: деплой
+  выполняется workflow после push Lead; локально проверена идентичная subpath-сборка и конфигурация workflow.
+  В `reports/screenshots/` присутствует `desktop-portal-live-pages.png` — скриншот живого портала, добавленный
+  внешним прогоном Lead (не является результатом автоматического e2e QA).
 - **Постоянное хранилище**: успешный grant `navigator.storage.persist()` в Playwright-контексте не воспроизводится;
   проверены кнопка/статус и ветка отказа. Ручная проверка в обычном Chrome — по желанию.
 - **BroadcastChannel**: синхронизация вкладок проверена в Chromium; fallback `storage`-событие — unit-тесты core.
@@ -151,5 +153,6 @@ npx playwright test --workers=1
   - новые: `desktop-portal-galaxy-goal-deeplink.png`, `mobile-portal-galaxy-goal-deeplink.png`,
     `desktop-portal-today-week-deeplink.png`, `mobile-portal-today-week-deeplink.png`,
     `desktop-settings-web-portal.png`, `mobile-settings-web-portal.png`;
-  - обновлены все прежние 24 скриншота (30 PNG всего).
+  - обновлены все прежние 24 скриншота (30 автоматических PNG всего);
+  - `desktop-portal-live-pages.png` — внешний скриншот живого GitHub Pages (не из suite).
 - Сводный отчёт: `reports/e2e-summary.md`.
