@@ -2,7 +2,8 @@ import { expect, type Locator, type Page, type TestInfo } from '@playwright/test
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const BASE_URL = 'http://127.0.0.1:4173';
+const E2E_PORT = process.env.E2E_PORT ?? '4173';
+export const BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
 export const APP_DB_NAME = 'life-galaxy';
 
 export type RouteName = 'galaxy' | 'today' | 'results' | 'notes' | 'settings';
@@ -176,7 +177,7 @@ export function assertLocalNetworkOnly(
     }
     const local =
       parsed.origin === BASE_URL ||
-      ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') && parsed.port === '4173');
+      ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') && parsed.port === E2E_PORT);
     const github =
       !!options.allowGithub &&
       (parsed.hostname === 'api.github.com' ||
@@ -294,6 +295,16 @@ export async function ensureSphereListVisible(page: Page): Promise<Locator> {
 
 export function sphereListItem(page: Page, name: string): Locator {
   return page.locator('[data-testid="sphere-list-item"]:visible').filter({ hasText: name });
+}
+
+/** Wheel root container (v1.3): accepts `wheel` or legacy `galaxy-map` testid. */
+export function wheelRoot(page: Page): Locator {
+  return page.locator('[data-testid="wheel"], [data-testid="galaxy-map"]').first();
+}
+
+/** Wheel sector button (v1.3): data-testid="wheel-segment" with aria-label "Сфера: <name>". */
+export function wheelSegment(page: Page, name: string): Locator {
+  return page.locator(`[data-testid="wheel-segment"][aria-label="Сфера: ${name}"]`);
 }
 
 export async function createSphere(page: Page, name: string, description = ''): Promise<void> {

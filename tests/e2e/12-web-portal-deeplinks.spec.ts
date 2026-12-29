@@ -13,10 +13,11 @@ import {
   openSphereGoals,
   readStore,
   screenshot,
-  sphereListItem,
   taskItem,
   todayKey,
   waitForAppReady,
+  wheelRoot,
+  wheelSegment,
 } from './helpers';
 
 test.describe('Веб-портал: deep links и история браузера', () => {
@@ -44,22 +45,23 @@ test.describe('Веб-портал: deep links и история браузер�
     expect(sphereId).not.toBe('');
     expect(goalId).not.toBe('');
 
-    // чистая карта без выбранной сферы
+    // чистое колесо без выбранной сферы (без сайдбара)
     await openRoute(page, 'galaxy');
-    await expect(page.getByTestId('galaxy-map')).toBeVisible();
+    await expect(wheelRoot(page)).toBeVisible();
+    await expect(page.locator('main aside')).toHaveCount(0);
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
     expect(await hashParams(page)).toEqual({});
 
-    // выбор сферы пишет sphere=<id> в hash-query и добавляет запись истории
-    await sphereListItem(page, 'Карьера').first().click();
+    // выбор сектора колеса пишет sphere=<id> в hash-query и добавляет запись истории
+    await wheelSegment(page, 'Карьера').click();
     await expect(page.getByTestId('sphere-panel')).toBeVisible();
     await expect(page.getByTestId('sphere-panel')).toContainText('Карьера');
     expect((await hashParams(page)).sphere).toBe(sphereId);
 
-    // Back возвращает к карте, Forward открывает сферу снова
+    // Back возвращает к колесу, Forward открывает сферу снова
     await page.goBack();
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
-    await expect(page.getByTestId('galaxy-map')).toBeVisible();
+    await expect(wheelRoot(page)).toBeVisible();
     expect((await hashParams(page)).sphere).toBeUndefined();
 
     await page.goForward();
@@ -89,21 +91,24 @@ test.describe('Веб-портал: deep links и история браузер�
     await direct.close();
 
     // Back с прямого захода без предыдущей записи не ломает приложение (необязательный шаг)
-    // невалидные id: карта без падения
+    // невалидные id: колесо без падения, URL очищается до #/galaxy
     await page.goto('/#/galaxy?sphere=no-such-sphere&goal=no-such-goal');
     await waitForAppReady(page);
     await expectNoFatalError(page);
     await expectHeading(page, 'Галактика');
-    await expect(page.getByTestId('galaxy-map')).toBeVisible();
+    await expect(wheelRoot(page)).toBeVisible();
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect.poll(async () => await hashParams(page)).toEqual({});
 
-    // валидная сфера + невалидная цель: сфера открывается, без падения
+    // валидная сфера + невалидная цель: сфера открывается, goal отбрасывается, без падения
     await page.goto(`/#/galaxy?sphere=${sphereId}&goal=no-such-goal`);
     await waitForAppReady(page);
     await expectNoFatalError(page);
     await expect(page.getByTestId('sphere-panel')).toBeVisible();
     await expect(page.getByTestId('sphere-panel')).toContainText('Карьера');
     await expect(goalItem(page, 'Цель deep link QA')).toHaveAttribute('data-selected', 'false');
+    await expect.poll(async () => (await hashParams(page)).goal).toBeUndefined();
+    expect((await hashParams(page)).sphere).toBe(sphereId);
 
     expect(pageErrors, 'no page errors on invalid deep links').toEqual([]);
   });

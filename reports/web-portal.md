@@ -1,12 +1,14 @@
 # Веб-портал Life Galaxy — отчёт QA (v1.2)
 
-Дата проверки: **2026-12-29, 20:44–20:59 (Europe/Moscow, UTC+3)** (сборка/юнит-тесты 20:44–20:55, финальный полный Playwright-прогон 20:56–20:59)  
+Дата проверки: **2026-12-29, 20:44–21:44 (Europe/Moscow, UTC+3)** (первичный портальный прогон v1.2 20:44–20:59; повторный полный прогон после v1.3 «Колесо сфер» — 21:40–21:44, все портальные тесты зелёные)  
 Статус: **PASS (локальная верификация)** — веб-портал (root + GitHub Pages subpath `/life-galaxy/`),
 deep links, история браузера, синхронизация вкладок одного браузера, блок «Веб-портал в браузере»
 и полный регресс desktop 1440×900 + mobile 390×844 прошли на production-сборке.
 Онлайн-деплой из QA-сессии не выполнялся; **позже Lead задеплоил и проверил публичный URL** (см. раздел
 «Проверка живого GitHub Pages» ниже): workflow run `52579903663` — success, `https://alexanderb527.github.io/life-galaxy/`
-отдаёт приложение (HTTP 200, ассеты/манифест/SW под `/life-galaxy/`, живой скриншот `reports/screenshots/desktop-portal-live-pages.png`).
+отдаёт приложение (HTTP 200, ассеты/манифест/SW под `/life-galaxy/`; это была версия v1.2 с 7 сферами до колеса v1.3).
+Внешний скриншот `desktop-portal-live-pages.png` (v1.2) удалён QA как устаревший после перехода на колесо v1.3;
+актуальный live-скриншот v1.3 после редеплоя может добавить Lead.
 Android APK/физические устройства — вне этого прогона (см. `reports/android-manual-checklist.md`).
 
 ## Проверка живого GitHub Pages (Lead, 2026-12-29 ~21:05 MSK)
@@ -15,7 +17,7 @@ Android APK/физические устройства — вне этого пр
 - `GET https://alexanderb527.github.io/life-galaxy/` → **200**, ссылки на `/life-galaxy/assets/index-gsLcp_de.js` (200), `/life-galaxy/assets/index-DojnRXqc.css` (200), `/life-galaxy/icon.svg` (200), `/life-galaxy/manifest.webmanifest` (200).
 - Manifest: `start_url=/life-galaxy/`, `scope=/life-galaxy/`, `display=standalone`, 3 иконки с путями `/life-galaxy/pwa-*.png`.
 - `sw.js` (200) содержит scope/precache под `/life-galaxy/`.
-- Headless Chrome (Playwright CLI) открыл живой URL, отрендерил «Галактику» с 7 сферами; скриншот сохранён в `reports/screenshots/desktop-portal-live-pages.png`.
+- Headless Chrome (Playwright CLI) открыл живой URL, отрендерил «Галактику» с 7 сферами (v1.2); скриншот `desktop-portal-live-pages.png` позже удалён QA как устаревший после v1.3 (колесо, 8 сфер).
 
 ## Окружение
 
@@ -33,9 +35,9 @@ Android APK/физические устройства — вне этого пр
 
 | Команда | Результат |
 |---|---|
-| `npm run build` | **PASS** — root base `/`: 88 модулей, PWA precache 15 entries; `dist/index-*.js`, `dist/index-*.css`, `dist/manifest.webmanifest`, `dist/sw.js`. |
-| `npm test` | **PASS** — Vitest 4.1.12: 11 test files, **109 tests passed** (2.92s; включая новые unit-тесты `browserStorage.test.ts`, `tabSync.test.ts`). |
-| `npx playwright test --workers=1 --reporter=list` | **PASS** — 72 tests: **70 passed, 2 skipped, 0 failed** (3.2 min). Пропущены только статические `repo-privacy` тесты в mobile-проекте (выполняются один раз на desktop). |
+| `npm run build` | **PASS** — root base `/`: 89 модулей (включая колесо v1.3), PWA precache 15 entries; `index--uGK44f-.js`, `index-Wkfk50ZV.css`, `manifest.webmanifest`, `sw.js`. |
+| `npm test` | **PASS** — Vitest 4.1.12: 12 test files, **117 tests passed** (6.74s; включая `browserStorage.test.ts`, `tabSync.test.ts` и wheel/migration тесты). |
+| `npx playwright test --workers=1 --reporter=list` | **PASS** — 76 tests: **74 passed, 2 skipped, 0 failed** (3.3 min; включает 01/08/12/16 с колесом v1.3). Пропущены только статические `repo-privacy` тесты в mobile-проекте (выполняются один раз на desktop). |
 | Подтест subpath-сборки | **PASS** — `vite build` с `APP_BASE=/life-galaxy/` (в `test-results/pages-build-*`) + `vite preview` под `/life-galaxy/`, desktop+mobile; артефакт-каталог удаляется после теста. |
 
 Команды воспроизведения:
@@ -51,13 +53,14 @@ npx playwright test --workers=1
 
 ### 1. Галактика: deep links и история (`tests/e2e/12-web-portal-deeplinks.spec.ts`, 1 тест × desktop+mobile)
 
-- Выбор сферы обновляет hash-query `#/galaxy?sphere=<id>` через `history.pushState`.
-- `page.goBack()` возвращает к карте (панель сферы закрывается), `page.goForward()` снова открывает сферу.
+- Выбор сектора колеса (v1.3; `data-testid="wheel-segment"`, `aria-label="Сфера: <name>"`) обновляет hash-query
+  `#/galaxy?sphere=<id>` через `history.pushState`.
+- `page.goBack()` возвращает к колесу (панель сферы закрывается, `aside` отсутствует), `page.goForward()` снова открывает сферу.
 - Прямой заход в новой вкладке того же профиля по `#/galaxy?sphere=<id>&goal=<id>` открывает панель сферы,
   выбранную цель (`goal-item[data-selected="true"]`, `goal-details` видимы).
-- Невалидные `sphere`/`goal`: карта открывается без падения, панель не открывается, `pageerror` нет.
-- Валидная сфера + невалидная цель: сфера открывается, цель не выбрана (`data-selected="false"`), без ошибок.
-- URL очищается от невалидных id через `replaceState` (реализация ui-galaxy; поведение не ломает карту).
+- Невалидные `sphere`/`goal`: колесо открывается без падения, панель не открывается, URL очищается до `#/galaxy`, `pageerror` нет.
+- Валидная сфера + невалидная цель: панель сферы открывается, цель не выбрана (`data-selected="false"`), `goal` убирается из URL.
+- URL очищается от невалидных id через `replaceState` (реализация ui-galaxy).
 - Опциональная кнопка «Скопировать ссылку» (`sphere-copy-link`) присутствует в панели сферы; буфер обмена
   в e2e не проверялся (не входит в обязательные критерии).
 
@@ -117,8 +120,8 @@ npx playwright test --workers=1
   - **offline под subpath**: `context.setOffline(true)` → reload app shell → переход в «Заметки» → создание заметки →
     offline reload → заметка на месте; `pathname` остаётся `/life-galaxy/`;
   - все http(s)-запросы за сессию — только под `/life-galaxy/`; `pageerror` нет.
-- Root-совместимость: полный регресс (72 теста) идёт на root-сборке (`base '/'`, preview 4173) — все прежние
-  сценарии (AC1–AC11) зелёные, включая PWA/offline по корню.
+- Root-совместимость: полный регресс (76 тестов, включая колесо v1.3) идёт на root-сборке (`base '/'`, preview 4173) — все сценарии
+  (AC1–AC11 + v1.3) зелёные, включая PWA/offline по корню.
 - Android/Capacitor: сборка APK в этой сессии не запускалась (нет Android SDK); конфиг `base` по умолчанию `/`
   сохраняет поведение Capacitor; release подтвердил неизменность Android-потока.
 
@@ -132,13 +135,16 @@ npx playwright test --workers=1
 - Транзиентный сбой мобильных тестов 12 при разработке был вызван параллельным запуском e2e другим тиммейтом
   на том же порту 4173 (его preview-сервер завершился посреди моего прогона); повторный и финальный
   последовательный прогон — 0 падений.
+- v1.3: найден и исправлен дефект порядка секторов колеса (случайный порядок из IndexedDB `getAll()` по UUID);
+  ui-galaxy добавил `sortSpheresForWheel`; `01-galaxy.spec.ts` проверяет порядок 8 сфер по образцу — PASS desktop+mobile.
+  Портальные тесты 12/13/14/15 обновлены/перепроверены на колесе (12 использует `wheel-segment`, deep links с колеса).
 
 ## Ограничения
 
 - **Онлайн GitHub Pages** (`https://alexanderb527.github.io/life-galaxy/`) не проверялся средствами QA: деплой
-  выполняется workflow после push Lead; локально проверена идентичная subpath-сборка и конфигурация workflow.
-  В `reports/screenshots/` присутствует `desktop-portal-live-pages.png` — скриншот живого портала, добавленный
-  внешним прогоном Lead (не является результатом автоматического e2e QA).
+  выполняется workflow после push Lead; локально проверена идентичная subpath-сборка (уже с колесом v1.3) и
+  конфигурация workflow. Прежний внешний скриншот `desktop-portal-live-pages.png` (v1.2, до колеса) удалён как
+  устаревший; актуальный live-скриншот v1.3 после редеплоя может добавить Lead.
 - **Постоянное хранилище**: успешный grant `navigator.storage.persist()` в Playwright-контексте не воспроизводится;
   проверены кнопка/статус и ветка отказа. Ручная проверка в обычном Chrome — по желанию.
 - **BroadcastChannel**: синхронизация вкладок проверена в Chromium; fallback `storage`-событие — unit-тесты core.
@@ -149,10 +155,11 @@ npx playwright test --workers=1
 
 - Тесты: `tests/e2e/12-web-portal-deeplinks.spec.ts`, `13-tab-sync.spec.ts`, `14-web-portal-settings.spec.ts`,
   `15-pages-subpath.spec.ts`; общие помощники дополнены в `tests/e2e/helpers.ts` (`hashParams`, `expectActivePeriod`).
-- Скриншоты (свежая production-сборка, `reports/screenshots/`):
-  - новые: `desktop-portal-galaxy-goal-deeplink.png`, `mobile-portal-galaxy-goal-deeplink.png`,
-    `desktop-portal-today-week-deeplink.png`, `mobile-portal-today-week-deeplink.png`,
-    `desktop-settings-web-portal.png`, `mobile-settings-web-portal.png`;
-  - обновлены все прежние 24 скриншота (30 автоматических PNG всего);
-  - `desktop-portal-live-pages.png` — внешний скриншот живого GitHub Pages (не из suite).
+- Скриншоты (свежая production-сборка v1.3, `reports/screenshots/`, всего 38 PNG):
+  - портальные: `desktop-portal-galaxy-goal-deeplink.png`, `mobile-portal-galaxy-goal-deeplink.png`
+    (теперь показывают колесо + выбранную цель), `desktop-portal-today-week-deeplink.png`,
+    `mobile-portal-today-week-deeplink.png`, `desktop-settings-web-portal.png`, `mobile-settings-web-portal.png`;
+  - колесо v1.3: `desktop/mobile-wheel-default.png`, `wheel-list-view.png`, `wheel-selected-panel.png`,
+    `wheel-quick-task-form.png`, `wheel-quick-task-saved.png`, `wheel-quick-task-today.png`;
+  - обновлены a11y-скриншоты всех маршрутов, задачи/привычки/заметки/offline/smoke.
 - Сводный отчёт: `reports/e2e-summary.md`.

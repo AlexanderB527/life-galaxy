@@ -117,7 +117,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
   test('качественная цель: доля выполненных этапов', async ({ page }) => {
     await openApp(page);
     await expectNoFatalError(page);
-    const panel = await openSphereGoals(page, 'Гармония');
+    const panel = await openSphereGoals(page, 'Духовность');
     await createGoalInPanel(page, panel, {
       title: 'Этапы QA',
       metric: 'stages',
@@ -142,7 +142,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
 
     await reloadApp(page);
     await openRoute(page, 'galaxy');
-    await openSphereGoals(page, 'Гармония');
+    await openSphereGoals(page, 'Духовность');
     await expect(goalItem(page, 'Этапы QA').getByTestId('goal-progress')).toContainText('50%');
     await expect(page.locator('main#main')).not.toContainText(/NaN|Infinity/);
   });

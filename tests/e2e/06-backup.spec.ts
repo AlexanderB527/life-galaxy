@@ -16,7 +16,6 @@ import {
   habitMark,
   noteItem,
   openApp,
-  openSphere,
   openSphereGoals,
   readStore,
   reloadApp,
@@ -59,7 +58,6 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
     // заполняем профиль синтетическими данными всех типов
     await ensureSphereListVisible(page);
     await createSphere(page, 'Сфера бэкапа QA', 'Синтетическое описание');
-    await openSphere(page, 'Сфера бэкапа QA');
     const panel = await openSphereGoals(page, 'Сфера бэкапа QA');
     await createGoalInPanel(page, panel, {
       title: 'Цель бэкапа QA',
@@ -110,7 +108,7 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
     expect(backup.data.habits.map((row) => row.name)).toContain('Привычка бэкапа QA');
     expect(backup.data.habitDays.length).toBeGreaterThanOrEqual(1);
     expect(backup.data.notes.map((row) => row.title)).toContain('Заметка бэкапа QA');
-    expect(backup.data.spheres.length).toBe(8);
+    expect(backup.data.spheres.length).toBe(9);
 
     // чистый профиль в новом контексте
     const contextB = await browser.newContext({ baseURL: BASE_URL, viewport: { width: 1440, height: 900 } });
@@ -119,10 +117,10 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
       await openApp(pageB);
       await expectNoFatalError(pageB);
       await ensureSphereListVisible(pageB);
-      await expect(pageB.locator('[data-testid="sphere-list-item"]:visible')).toHaveCount(7);
+      await expect(pageB.locator('[data-testid="sphere-list-item"]:visible')).toHaveCount(8);
       await expect(sphereListItem(pageB, 'Сфера бэкапа QA')).toHaveCount(0);
       const beforeImport = await readStore(pageB, 'spheres');
-      expect(beforeImport.length).toBe(7);
+      expect(beforeImport.length).toBe(8);
 
       await clickSettings(pageB);
       await uploadBackup(pageB, 'life-galaxy-backup.json', json);
@@ -162,7 +160,7 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
         habitDays: await readStore(pageB, 'habitDays'),
         notes: await readStore(pageB, 'notes'),
       };
-      expect(stores.spheres.length).toBe(8);
+      expect(stores.spheres.length).toBe(9);
       expect(stores.goals.map((row) => row.title)).toContain('Цель бэкапа QA');
       expect(stores.measurements.map((row) => row.value)).toContain(25);
       expect(stores.tasks.map((row) => row.title)).toContain('Задача бэкапа QA');
@@ -222,7 +220,7 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
       expect(notes.length, `notes unchanged after ${payload.name}`).toBe(1);
       expect(notes[0].title).toBe('Существующая заметка QA');
       const spheres = await readStore(page, 'spheres');
-      expect(spheres.length, `spheres unchanged after ${payload.name}`).toBe(7);
+      expect(spheres.length, `spheres unchanged after ${payload.name}`).toBe(8);
     }
 
     // отмена подтверждения валидного импорта

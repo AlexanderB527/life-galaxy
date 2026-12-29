@@ -108,3 +108,25 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 - **Same-browser tab sync**: two pages in the same browser context share IndexedDB; mutations/import/cascades broadcast on `BroadcastChannel('life-galaxy-data')` and the other tab reloads its snapshot without a page reload.
 - **GitHub Pages subpath**: build with `APP_BASE=/life-galaxy/`; all local `src`/`href` under `/life-galaxy/`, manifest `start_url`/`scope` `/life-galaxy/`, icon URLs under `/life-galaxy/`, SW at `/life-galaxy/sw.js` scope `/life-galaxy/`, navigateFallback `/life-galaxy/index.html`; root build (`APP_BASE` unset/`/`) unchanged.
 - **Pages workflow**: `.github/workflows/pages.yml` builds with `APP_BASE: /life-galaxy/` on `main`/`workflow_dispatch` and deploys via `actions/deploy-pages`.
+
+## Колесо сфер жизни v1.3 (added in 01/08/12/16 wheel tests)
+
+- **Default Galaxy view = wheel**: root `data-testid="galaxy-map"` (accepted alias `data-testid="wheel"`), 8 active sectors as
+  `data-testid="wheel-segment"` with `data-sphere-id`, `aria-label="Сфера: <name>"`, `aria-pressed="true|false"`, `role="button"`,
+  keyboard Enter/Space selects. No sidebar: `main aside` absent; `data-testid="sphere-list"` hidden/absent in wheel view.
+- **Start spheres (fresh profile)**: order clockwise from top = Здоровье, Финансы, Карьера, Личностный рост, Духовность, Отдых,
+  Отношения, Семья; names/descriptions/colors per `docs/CONTRACTS.md` v1.3; `data-testid="wheel-callout"` boxes around the wheel
+  show name + description (also compact on mobile 390, no horizontal overflow).
+- **View toggle**: buttons `Колесо` (default) / `Список`; full-page list view shows `data-testid="sphere-list"` with
+  `sphere-list-item` (`data-archived`), `sphere-archived-toggle` in list view only; clicking a `sphere-list-item` opens
+  `sphere-panel` with tabs `Цели`/`Задачи`/`Итоги`/`Заметки` and actions `Редактировать`/`Архивировать`/`Восстановить`/`Удалить`/`Скопировать ссылку`.
+  Existing `sphere-panel`, `sphere-back`, tabs, goal/measurement selectors remain unchanged.
+- **Quick task from wheel/panel**: button `data-testid="wheel-task-add"` («Поставить задачу») → modal form
+  `data-testid="quick-task-form"` with labels `Название задачи`, `Дата` (default today), `Цель` (`Без цели` + goals of the selected
+  sphere only); submit `Добавить задачу`, cancel `Отмена`; validation error `role="alert"`; on success dialog closes, stays on wheel,
+  status `role="status"` and Tasks tab update; saved Task has `sphereId` = selected sphere id, `goalId` = chosen goal or null,
+  `date`, `status='planned'`.
+- **Today task cards**: tasks with `sphereId` display the sphere name (e.g. `Здоровье`) even without a goal; tasks created in Today
+  with a selected goal get `sphereId` of that goal's sphere; cards with a goal show goal title too.
+- **Deep links**: `#/galaxy?sphere=<id>&goal=<id>` unchanged; Back from sphere selection returns to `#/galaxy` wheel view;
+  invalid ids cleaned via replaceState.

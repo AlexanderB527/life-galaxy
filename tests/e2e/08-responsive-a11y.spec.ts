@@ -11,6 +11,8 @@ import {
   openSphere,
   screenshot,
   visibleDialog,
+  wheelRoot,
+  wheelSegment,
   type RouteName,
 } from './helpers';
 
@@ -54,9 +56,20 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
     }
     await page.goto('/#/galaxy');
     await expectHeading(page, 'Галактика');
+    await expect(wheelRoot(page)).toBeVisible();
+    await expect(page.locator('main aside')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, 'wheel');
+    // колесо + открытая панель сферы (без сайдбара)
+    await wheelSegment(page, 'Здоровье').click();
+    const wheelPanel = page.getByTestId('sphere-panel');
+    await expect(wheelPanel).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'wheel with panel');
+    await page.getByTestId('sphere-back').click();
+    await expect(wheelPanel).toBeHidden();
+    // список (отдельный вид) + панель сферы
     const panel = await openSphere(page, 'Карьера');
     await expect(panel).toBeVisible();
-    await expectNoHorizontalOverflow(page, 'sphere panel');
+    await expectNoHorizontalOverflow(page, 'sphere panel list view');
     await page.getByTestId('sphere-back').click();
     await expect(panel).toBeHidden();
   });
@@ -72,6 +85,7 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
       'main [role="tab"]',
       'main a.lg-btn',
       'main input[type="submit"]',
+      '[data-testid="wheel-segment"]',
     ];
     for (const route of Object.keys(ROUTE_HEADINGS) as RouteName[]) {
       await page.goto(`/#/${route}`);

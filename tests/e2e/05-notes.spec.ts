@@ -21,7 +21,7 @@ test.describe('AC5: заметки — CRUD, поиск, привязка, HTML 
     await expectNoFatalError(page);
 
     // синтетическая цель для привязки заметки
-    const panel = await openSphereGoals(page, 'Гармония');
+    const panel = await openSphereGoals(page, 'Духовность');
     await createGoalInPanel(page, panel, {
       title: 'Цель для заметки QA',
       metric: 'numeric',
