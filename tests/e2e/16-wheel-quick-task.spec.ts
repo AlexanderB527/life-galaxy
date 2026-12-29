@@ -17,6 +17,7 @@ import {
   screenshot,
   selectMatching,
   taskItem,
+  closeSphereOverlay,
   constellation,
   todayKey,
   wheelRoot,
@@ -40,8 +41,8 @@ test.describe('v1.5: быстрая постановка задачи из га�
     await health.focus();
     await page.keyboard.press('Enter');
     await expect(health).toHaveAttribute('aria-pressed', 'true');
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     await expect(wheelRoot(page)).toBeVisible();
 
@@ -101,16 +102,24 @@ test.describe('v1.5: быстрая постановка задачи из га�
       )
       .toEqual({ date: '2026-12-15', sphereId: healthId, goalId: null, status: 'planned' });
 
-    // остаёмся на колесе; задача видна во вкладке «Задачи» панели
+    // остаёмся на галактике; статус и вкладка «Задачи» панели «О сфере» показывают задачу
     await expect(wheelRoot(page)).toBeVisible();
     await expect(page).toHaveURL(/#\/galaxy/);
     if (await form.isVisible().catch(() => false)) {
       const cancel = form.getByRole('button', { name: /^(Отмена|Закрыть)$/ });
       if ((await cancel.count()) > 0) await cancel.first().click();
     }
+    await expect(page.locator('p[role="status"]').filter({ hasText: 'Задача добавлена' })).toContainText(
+      'Задача из колеса QA',
+    );
+    await screenshot(page, testInfo, 'spiral-quick-task-saved');
+    await page.getByTestId('sphere-panel-open').click();
+    const overlay = page.getByTestId('sphere-overlay');
+    await expect(overlay).toBeVisible();
+    const panel = overlay.getByTestId('sphere-panel');
     await openTab(panel, 'Задачи');
     await expect(panel).toContainText('Задача из колеса QA');
-    await screenshot(page, testInfo, 'spiral-quick-task-saved');
+    await closeSphereOverlay(page);
 
     // задача видна в «Сегодня» на выбранной дате и привязана к сфере
     await clickNav(page, 'Сегодня', 'today');
@@ -144,7 +153,8 @@ test.describe('v1.5: быстрая постановка задачи из га�
       target: 100,
       horizon: 'Год',
     });
-    // цель выбранной сферы «Финансы»
+    await closeSphereOverlay(page);
+    // цель выбранной сферы «Карьера и финансы»
     const financePanel = await openSphereGoals(page, 'Карьера и финансы');
     await createGoalInPanel(page, financePanel, {
       title: 'Цель для задачи из колеса QA',
@@ -154,6 +164,7 @@ test.describe('v1.5: быстрая постановка задачи из га�
       target: 100,
       horizon: 'Год',
     });
+    await closeSphereOverlay(page);
 
     const spheres = await readStore(page, 'spheres');
     const goals = await readStore(page, 'goals');
@@ -168,9 +179,9 @@ test.describe('v1.5: быстрая постановка задачи из га�
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await constellation(page, 'Карьера и финансы').click();
     await expect(constellation(page, 'Карьера и финансы')).toHaveAttribute('aria-pressed', 'true');
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
     await expect(page.getByTestId('constellation-root-star')).toBeVisible();
+    await expect(page.getByTestId('sphere-panel-open')).toBeVisible();
 
     await page.getByTestId('wheel-task-add').click();
     const form = page.getByTestId('quick-task-form');

@@ -265,7 +265,9 @@ export async function submitDialog(dialog: Locator): Promise<void> {
 }
 
 export async function confirmDelete(page: Page): Promise<void> {
-  const dialog = visibleDialog(page);
+  // Prefer the topmost confirmation alertdialog (a sphere-overlay dialog may stay open underneath).
+  const alertDialog = page.locator('[role="alertdialog"]:visible');
+  const dialog = (await alertDialog.count()) > 0 ? alertDialog.last() : visibleDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: /^Удалить$/ }).click();
   await expect(dialog).toBeHidden();
@@ -317,13 +319,37 @@ export async function createSphere(page: Page, name: string, description = ''): 
   await expect(dialog).toBeHidden();
 }
 
+/** v1.8: sphere panel lives in a modal overlay opened by `sphere-panel-open`. */
+export async function openSphereOverlay(page: Page): Promise<Locator> {
+  const overlay = page.getByTestId('sphere-overlay');
+  if (!(await overlay.isVisible().catch(() => false))) {
+    const openButton = page.getByTestId('sphere-panel-open');
+    await expect(openButton).toBeVisible();
+    await openButton.click();
+  }
+  await expect(overlay).toBeVisible();
+  const panel = page.getByTestId('sphere-panel');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+export async function closeSphereOverlay(page: Page): Promise<void> {
+  const overlay = page.getByTestId('sphere-overlay');
+  if (await overlay.isVisible().catch(() => false)) {
+    await page.getByTestId('sphere-overlay-close').click();
+    await expect(overlay).toBeHidden();
+  }
+}
+
+/** Selects the sphere in the list view and opens its sphere-overlay (returns SpherePanel). */
 export async function openSphere(page: Page, name: string): Promise<Locator> {
+  await closeSphereOverlay(page);
   await ensureSphereListVisible(page);
   const item = sphereListItem(page, name).first();
   await expect(item).toBeVisible();
   await item.click();
-  const panel = page.getByTestId('sphere-panel');
-  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('sphere-back')).toBeVisible();
+  const panel = await openSphereOverlay(page);
   await expect(panel).toContainText(name);
   return panel;
 }

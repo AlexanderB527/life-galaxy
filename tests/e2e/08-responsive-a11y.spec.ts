@@ -4,6 +4,7 @@ import {
   ROUTE_HEADINGS,
   clickNav,
   clickSettings,
+  closeSphereOverlay,
   expectHeading,
   expectNoFatalError,
   expectNoHorizontalOverflow,
@@ -60,21 +61,29 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.locator('main aside')).toHaveCount(0);
     await expectNoHorizontalOverflow(page, 'spiral galaxy');
-    // спираль + зум созвездия + открытая панель сферы (без сайдбара)
+    // спираль + зум созвездия на всю ширину (без постоянной панели/сайдбара)
     await constellation(page, 'Здоровье').click();
-    const wheelPanel = page.getByTestId('sphere-panel');
-    await expect(wheelPanel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     await expect(page.getByTestId('constellation-empty-hint')).toBeVisible();
-    await expectNoHorizontalOverflow(page, 'zoomed constellation with panel');
+    await expect(page.getByTestId('sphere-panel-open')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'zoomed constellation full width');
+    // оверлей «О сфере» поверх созвездия
+    await page.getByTestId('sphere-panel-open').click();
+    await expect(page.getByTestId('sphere-overlay')).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'sphere overlay over constellation');
+    await closeSphereOverlay(page);
     await page.getByTestId('sphere-back').click();
-    await expect(wheelPanel).toHaveCount(0);
-    // список (отдельный вид) + панель сферы
+    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
+    // список (отдельный вид) + оверлей панели сферы
     const panel = await openSphere(page, 'Карьера и финансы');
     await expect(panel).toBeVisible();
-    await expectNoHorizontalOverflow(page, 'sphere panel list view');
+    await expectNoHorizontalOverflow(page, 'sphere overlay in list view');
+    await closeSphereOverlay(page);
     await page.getByTestId('sphere-back').click();
-    await expect(panel).toBeHidden();
+    await expect(page.getByTestId('sphere-back')).toHaveCount(0);
   });
 
   test('ключевые кликабельные зоны не меньше 44 CSS px', async ({ page }) => {
@@ -184,10 +193,15 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
     const goalsTab = panel.getByRole('tab', { name: 'Цели', exact: true });
     if ((await goalsTab.count()) > 0) await goalsTab.click();
     await panel.getByRole('button', { name: /Создать цель|Добавить цель/ }).first().click();
-    const dialog = visibleDialog(page);
-    await expect(dialog).toBeVisible();
+    const goalForm = page.getByTestId('goal-form');
+    await expect(goalForm).toBeVisible();
+    await expect(visibleDialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
+    await expect(goalForm).toBeHidden();
+    // оверлей сферы остался открытым; второй Escape закрывает его
+    await expect(page.getByTestId('sphere-overlay')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('sphere-overlay')).toBeHidden();
   });
 
   test('reduced-motion: анимации отключены, элементы доступны', async ({ page }) => {

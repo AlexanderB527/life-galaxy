@@ -3,6 +3,7 @@ import {
   addNote,
   byLabel,
   clickNav,
+  closeSphereOverlay,
   confirmDelete,
   createGoalInPanel,
   expectNoFatalError,
@@ -31,6 +32,7 @@ test.describe('AC5: заметки — CRUD, поиск, привязка, HTML 
       horizon: 'Год',
     });
 
+    await closeSphereOverlay(page);
     await clickNav(page, 'Заметки', 'notes');
     await addNote(page, {
       title: 'Синтетическая заметка QA',

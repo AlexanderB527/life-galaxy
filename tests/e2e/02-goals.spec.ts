@@ -3,6 +3,7 @@ import {
   addTask,
   byLabel,
   clickNav,
+  closeSphereOverlay,
   createGoalInPanel,
   currentGoalDialog,
   expectNoFatalError,
@@ -78,6 +79,7 @@ test.describe('AC2: иерархия целей и валидация', () => {
     await expect(goalItem(page, 'Недельная цель QA')).toBeVisible();
 
     // дневная задача, привязанная к недельной цели
+    await closeSphereOverlay(page);
     await clickNav(page, 'Сегодня', 'today');
     await page.getByTestId('today-date').fill('2026-01-05');
     await addTask(page, { title: 'Дневная задача QA', date: '2026-01-05', goal: 'Недельная цель QA' });

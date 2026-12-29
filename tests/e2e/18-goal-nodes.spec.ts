@@ -9,7 +9,6 @@ import {
   readStore,
   reloadApp,
   screenshot,
-  visibleDialog,
   wheelRoot,
 } from './helpers';
 import { ORIGINAL_CONSTELLATION_PATHS } from './fixtures/original-constellations';
@@ -103,19 +102,18 @@ async function zoomState(page: Page): Promise<{ scale: number; transform: string
   return { scale, transform };
 }
 
-async function openNodeDialog(page: Page, trigger: Locator): Promise<Locator> {
+async function openNodeForm(page: Page, trigger: Locator): Promise<Locator> {
   await trigger.click();
-  const form = page.getByTestId('node-goal-form');
+  const form = page.getByTestId('goal-form');
   await expect(form).toBeVisible();
-  await expect(visibleDialog(page)).toBeVisible();
   return form;
 }
 
 async function submitNodeGoal(page: Page, title: string, description = ''): Promise<void> {
-  const form = page.getByTestId('node-goal-form');
+  const form = page.getByTestId('goal-form');
   await byLabel(form, 'Название').fill(title);
   if (description) await byLabel(form, 'Описание').fill(description);
-  await form.getByRole('button', { name: 'Создать', exact: true }).click();
+  await form.getByRole('button', { name: /^Создать( цель)?$/ }).click();
   await expect(form).toBeHidden();
 }
 
@@ -123,8 +121,8 @@ async function goalRows(page: Page): Promise<Array<Record<string, unknown>>> {
   return readStore(page, 'goals');
 }
 
-test.describe('v1.6: узлы-цели из звёзд, backdrop созвездия, без карточек-описаний', () => {
-  test('зум: backdrop приглушён и позади узлов; root-add-goal → валидация/Отмена/Escape → создание корневой цели, зум и hash, reload', async ({ page }, testInfo) => {
+test.describe('v1.6–v1.8: узлы-цели из звёзд, backdrop созвездия, форма цели поверх созвездия', () => {
+  test('зум: backdrop и кнопки «+»; root-add-goal открывает goal-form (пустое название → alert, Отмена/Escape), создаёт корневую цель quarter, зум/hash, reload без авто-формы', async ({ page }, testInfo) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
@@ -132,8 +130,6 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     await expectNoFatalError(page);
     await expect(wheelRoot(page)).toBeVisible();
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
-
-    // карточек-описаний нет ни на спирали, ни в зуме
     await expect(page.getByTestId('sphere-callout')).toHaveCount(0);
     await expect(page.getByTestId('wheel-callout')).toHaveCount(0);
 
@@ -141,10 +137,12 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     const healthId = String(spheres.find((row) => row.name === 'Здоровье')?.id ?? '');
     expect(healthId).not.toBe('');
 
-    // выбираем созвездие «Здоровье» (пустая сфера)
+    // выбираем созвездие «Здоровье» (пустая сфера): в центре только созвездие, без постоянной панели/popover
     await constellation(page, 'Здоровье').click();
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel-open')).toBeVisible();
+    await expect(page.getByTestId('constellation-system')).toBeVisible();
     await expect(page.getByTestId('goal-star')).toHaveCount(0);
     await expect(page.getByTestId('goal-branch')).toHaveCount(0);
     await expect(page.getByTestId('constellation-empty-hint')).toContainText('Поставить цель');
@@ -171,18 +169,23 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     const zoomBefore = await zoomState(page);
     await screenshot(page, testInfo, 'spiral-zoom-backdrop-empty');
 
-    // клавиатура: Enter открывает диалог; контекст корневой цели (горизонт quarter)
+    // клавиатура: Enter открывает полную форму цели goal-form в режиме создания
     await rootAdd.focus();
     await page.keyboard.press('Enter');
-    const form = page.getByTestId('node-goal-form');
+    const form = page.getByTestId('goal-form');
     await expect(form).toBeVisible();
-    const context = page.getByTestId('node-goal-context');
-    await expect(context).toContainText('Здоровье');
-    await expect(context).toContainText('корневая цель созвездия');
-    await expect(context).toContainText('Квартал');
+    await expect(page.getByTestId('node-goal-form')).toHaveCount(0);
+    await expect(page.getByTestId('goal-popover')).toHaveCount(0);
+    await expect(byLabel(form, 'Название')).toHaveValue('');
+    await expect(byLabel(form, 'Описание')).toHaveValue('');
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('quarter');
+    await expect(byLabel(form, 'Родитель')).toHaveValue('');
+    await expect(form.getByTestId('goal-form-progress')).toContainText('нет данных');
+    await expect(form.getByRole('button', { name: 'Создать цель', exact: true })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible();
 
     // валидация пустого названия: role=alert, цель не создана
-    await form.getByRole('button', { name: 'Создать', exact: true }).click();
+    await form.getByRole('button', { name: 'Создать цель', exact: true }).click();
     const formAlert = form.locator('[role="alert"]');
     await expect(formAlert).toBeVisible();
     await expect(form).toBeVisible();
@@ -194,13 +197,13 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     expect((await goalRows(page)).length).toBe(0);
 
     // «Отмена» закрывает без создания
-    await openNodeDialog(page, rootAdd);
-    await page.getByTestId('node-goal-form').getByRole('button', { name: 'Отмена', exact: true }).click();
+    await openNodeForm(page, rootAdd);
+    await page.getByTestId('goal-form').getByRole('button', { name: 'Отмена', exact: true }).click();
     await expect(form).toBeHidden();
     expect((await goalRows(page)).length).toBe(0);
 
-    // создаём корневую цель «Цель A QA»
-    await openNodeDialog(page, rootAdd);
+    // создаём корневую цель «Цель A QA» (горизонт quarter предзаполнен)
+    await openNodeForm(page, rootAdd);
     await submitNodeGoal(page, 'Цель A QA', 'Описание цели A QA');
 
     // проверяем запись в IndexedDB: quarter, stages, parentId null, sphereId выбранной сферы
@@ -221,8 +224,9 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     expect(goalA!.targetDate).toBeNull();
     const aId = String(goalA!.id);
 
-    // новая звезда + ветка root→A + hash goal=A + выбранная цель
+    // новая звезда + ветка root→A + hash goal=A + выбранная цель; форма закрыта
     const starA = page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`);
+    await expect(page.getByTestId('goal-form')).toHaveCount(0);
     await expect(page.getByTestId('goal-star')).toHaveCount(1);
     await expect(starA).toBeVisible();
     await expect(starA).toHaveAttribute('aria-label', 'Цель: Цель A QA');
@@ -240,15 +244,14 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     await expectStarsInside(page, 2);
     const zoomAfterA = await zoomState(page);
     expect(zoomAfterA.transform, 'зум меняется после добавления цели').not.toBe(zoomBefore.transform);
-    await expect(panel).toContainText('Цель A QA');
-    await expect(panel).toContainText('Описание цели A QA');
     await expectNoHorizontalOverflow(page, 'zoomed system with goal A');
     await screenshot(page, testInfo, 'spiral-zoom-created-goal');
 
-    // reload: узлы/ветки/выбор/backdrop сохраняются
+    // reload deep link: звёзды/ветки/выбор/backdrop сохраняются, форма автоматически не открывается
     await reloadApp(page);
     await expectNoFatalError(page);
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
+    await expect(page.getByTestId('goal-form')).toHaveCount(0);
     await expect(page.getByTestId('goal-star')).toHaveCount(1);
     await expect(starA).toHaveAttribute('data-selected', 'true');
     await expect(page.getByTestId('goal-branch')).toHaveCount(1);
@@ -256,19 +259,20 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     await expectBackdropBehindNodes(page);
     await expectStarsInside(page, 2);
     await expect.poll(async () => (await hashParams(page)).goal).toBe(aId);
+    await expect(page.getByTestId('root-add-goal')).toBeVisible();
     expect(pageErrors, 'no page errors').toEqual([]);
   });
 
-  test('цепочка подцелей: A(quarter)→B(month)→C(week)→D(day), ветки/горизонты/hash/зум, нет кнопки подцели для day, reload', async ({ page }, testInfo) => {
+  test('цепочка подцелей через goal-add-subgoal → goal-form: A(quarter)→B(month)→C(week)→D(day), ветки/горизонты/hash/зум, нет кнопки подцели для day, reload', async ({ page }, testInfo) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
     await openApp(page);
     await expectNoFatalError(page);
     await constellation(page, 'Здоровье').click();
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
     await expectBackdropBehindNodes(page);
+    await expect(page.getByTestId('goal-popover')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
 
     const spheres = await readStore(page, 'spheres');
     const healthId = String(spheres.find((row) => row.name === 'Здоровье')?.id ?? '');
@@ -277,14 +281,16 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
       return String(rows.find((row) => row.title === title)?.id ?? '');
     };
 
-    // A: корневая цель (quarter)
-    await openNodeDialog(page, page.getByTestId('root-add-goal'));
+    // A: корневая цель (quarter) через root-add-goal → goal-form
+    const rootAdd = page.getByTestId('root-add-goal');
+    await openNodeForm(page, rootAdd);
     await submitNodeGoal(page, 'Цель A QA');
     await expect.poll(async () => (await goalRows(page)).length).toBe(1);
     const aId = await goalIdByTitle('Цель A QA');
     expect(aId).not.toBe('');
     const starA = page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`);
     await expect(starA).toBeVisible();
+    await expect(page.getByTestId('goal-form')).toHaveCount(0);
     await expectBackdropBehindNodes(page);
     await expectStarsInside(page, 2);
     await expectAddButtonsAccessibleNoOverlap(page);
@@ -297,13 +303,15 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     expect(subABox!.width).toBeGreaterThanOrEqual(43.5);
     expect(subABox!.height).toBeGreaterThanOrEqual(43.5);
 
-    // B: подцель A (month), открываем клавиатурой
+    // B: подцель A (month), открываем клавиатурой → goal-form с предзаполненными Родитель/Горизонт
     await subButton(aId).focus();
     await page.keyboard.press('Enter');
-    const form = page.getByTestId('node-goal-form');
+    const form = page.getByTestId('goal-form');
     await expect(form).toBeVisible();
-    await expect(page.getByTestId('node-goal-context')).toContainText('Цель A QA');
-    await expect(page.getByTestId('node-goal-context')).toContainText('Месяц');
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('month');
+    await expect(byLabel(form, 'Родитель')).toHaveValue(aId);
+    await expect(form.getByTestId('goal-form-progress')).toContainText('нет данных');
+    await expect(form.getByRole('button', { name: 'Создать цель', exact: true })).toBeVisible();
     await submitNodeGoal(page, 'Подцель B QA', 'Описание B');
     await expect.poll(async () => (await goalRows(page)).length).toBe(2);
     const bId = await goalIdByTitle('Подцель B QA');
@@ -333,9 +341,9 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
 
     // C: подцель B (week)
     await expect(subButton(bId)).toHaveAttribute('aria-label', 'Создать подцель: Подцель B QA');
-    await openNodeDialog(page, subButton(bId));
-    await expect(page.getByTestId('node-goal-context')).toContainText('Подцель B QA');
-    await expect(page.getByTestId('node-goal-context')).toContainText('Неделя');
+    await openNodeForm(page, subButton(bId));
+    await expect(byLabel(form, 'Родитель')).toHaveValue(bId);
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('week');
     await submitNodeGoal(page, 'Подцель C QA');
     await expect.poll(async () => (await goalRows(page)).length).toBe(3);
     const cId = await goalIdByTitle('Подцель C QA');
@@ -356,9 +364,9 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
 
     // D: подцель C (day), затем кнопки подцели у D быть не должно
     await expect(subButton(cId)).toHaveAttribute('aria-label', 'Создать подцель: Подцель C QA');
-    await openNodeDialog(page, subButton(cId));
-    await expect(page.getByTestId('node-goal-context')).toContainText('Подцель C QA');
-    await expect(page.getByTestId('node-goal-context')).toContainText('День');
+    await openNodeForm(page, subButton(cId));
+    await expect(byLabel(form, 'Родитель')).toHaveValue(cId);
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('day');
     await submitNodeGoal(page, 'Подцель D QA');
     await expect.poll(async () => (await goalRows(page)).length).toBe(4);
     const dId = await goalIdByTitle('Подцель D QA');
@@ -378,7 +386,7 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     // для горизонта day подцель недоступна: кнопки нет; остальные 3 кнопки подцелей (A, B, C) + root-add-goal
     await expect(subButton(dId)).toHaveCount(0);
     await expect(page.getByTestId('goal-add-subgoal')).toHaveCount(3);
-    await expect(page.getByTestId('root-add-goal')).toBeVisible();
+    await expect(rootAdd).toBeVisible();
     await expectAddButtonsAccessibleNoOverlap(page);
     await expectBackdropBehindNodes(page);
     await expectStarsInside(page, 5);
@@ -388,10 +396,11 @@ test.describe('v1.6: узлы-цели из звёзд, backdrop созвезд�
     await expectNoHorizontalOverflow(page, 'subgoal chain A-B-C-D');
     await screenshot(page, testInfo, 'spiral-zoom-day-chain');
 
-    // reload: вся цепочка, ветки, выбор и backdrop на месте; у D кнопки подцели нет
+    // reload: цепочка, ветки, выбор и backdrop на месте; форма не открывается; у D кнопки подцели нет
     await reloadApp(page);
     await expectNoFatalError(page);
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
+    await expect(page.getByTestId('goal-form')).toHaveCount(0);
     await expect(page.getByTestId('goal-star')).toHaveCount(4);
     await expect(page.getByTestId('goal-branch')).toHaveCount(4);
     expect(await branchPairs()).toEqual(

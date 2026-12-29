@@ -8,6 +8,7 @@ import {
   byLabel,
   clickNav,
   clickSettings,
+  closeSphereOverlay,
   createGoalInPanel,
   createSphere,
   ensureGoalDetails,
@@ -72,6 +73,7 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
     await ensureGoalDetails(goal);
     await addMeasurement(goal, 25, '2026-12-15', 'Измерение бэкапа QA');
 
+    await closeSphereOverlay(page);
     await clickNav(page, 'Сегодня', 'today');
     await page.getByTestId('today-date').fill('2026-12-15');
     await addTask(page, { title: 'Задача бэкапа QA', date: '2026-12-15' });
@@ -141,6 +143,7 @@ test.describe('AC6: экспорт/импорт бэкапа', () => {
       await expect(sphereListItem(pageB, 'Сфера бэкапа QA').first()).toBeVisible();
       const panelB = await openSphereGoals(pageB, 'Сфера бэкапа QA');
       await expect(panelB.getByTestId('goal-item').filter({ hasText: 'Цель бэкапа QA' })).toContainText('25%');
+      await closeSphereOverlay(pageB);
       await clickNav(pageB, 'Сегодня', 'today');
       await pageB.getByTestId('today-date').fill('2026-12-15');
       await expect(taskItem(pageB, 'Задача бэкапа QA')).toBeVisible();

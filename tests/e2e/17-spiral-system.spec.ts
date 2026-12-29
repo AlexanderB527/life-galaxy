@@ -1,16 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
+  byLabel,
   constellation,
   createGoalInPanel,
-  expectHeading,
   expectNoFatalError,
   expectNoHorizontalOverflow,
-  goalItem,
   hashParams,
   openApp,
   openRoute,
   openSphereGoals,
-  openTab,
   readStore,
   screenshot,
   wheelRoot,
@@ -49,7 +47,7 @@ async function expectSystemStarsInsideGalaxy(page: Page, expectedStars: number):
   }
 }
 
-test.describe('v1.5: спиральная галактика — 6 сфер, созвездия на концах рукавов, звёздная система', () => {
+test.describe('v1.5–v1.8: спиральная галактика — 6 сфер, созвездия на концах рукавов, звёздная система', () => {
   test('дизайн созвездий сохранён: оригинальные path 0–6 без изменений + совместимое 8-е созвездие (6 дефолтных узлов)', async ({ page }) => {
     await openApp(page);
     await expectNoFatalError(page);
@@ -103,28 +101,29 @@ test.describe('v1.5: спиральная галактика — 6 сфер, с�
     await expect(page.locator('main aside')).toHaveCount(0);
   });
 
-  test('звёздная система: root-star + goal-star + ветки только parent-child, зум адаптируется, клик по звезде цели, Back', async ({ page }, testInfo) => {
+  test('звёздная система: root-star + goal-star + ветки только parent-child, зум адаптируется, клик по звезде открывает форму цели, Back', async ({ page }, testInfo) => {
     await openApp(page);
     await expectNoFatalError(page);
     const spiral = page.getByTestId('spiral-galaxy');
     await expect(spiral).toBeVisible();
 
-    // пустая сфера: корень + подсказка «Поставить цель», без звёзд целей и веток
+    // пустая сфера: корень + подсказка «Поставить цель», без звёзд целей и веток; в центре только созвездие
     await constellation(page, 'Здоровье').click();
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     await expect(page.getByTestId('goal-star')).toHaveCount(0);
     await expect(page.getByTestId('goal-branch')).toHaveCount(0);
     await expect(page.getByTestId('constellation-empty-hint')).toBeVisible();
     await expect(page.getByTestId('constellation-empty-hint')).toContainText('Поставить цель');
+    await expect(page.getByTestId('sphere-panel-open')).toBeVisible();
     await expectNoHorizontalOverflow(page, 'empty constellation zoom');
     await page.goBack();
-    await expect(panel).toHaveCount(0);
     await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-back')).toHaveCount(0);
     await expect(spiral).toBeVisible();
 
-    // создаём две цели верхнего уровня в сфере «Карьера»
+    // создаём две цели верхнего уровня в сфере «Карьера и финансы» через оверлей «О сфере»
     const goalsPanel = await openSphereGoals(page, 'Карьера и финансы');
     await createGoalInPanel(page, goalsPanel, {
       title: 'Корень системы QA',
@@ -155,12 +154,12 @@ test.describe('v1.5: спиральная галактика — 6 сфер, с�
     expect(aId).not.toBe('');
     expect(cId).not.toBe('');
 
-    // чистая спираль → выбор созвездия «Карьера» → зум на систему
+    // чистая спираль → выбор созвездия → зум на систему (без постоянной панели)
     await openRoute(page, 'galaxy');
     await expect(spiral).toBeVisible();
     await constellation(page, 'Карьера и финансы').click();
-    const zoomPanel = page.getByTestId('sphere-panel');
-    await expect(zoomPanel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
 
     const rootStar = page.getByTestId('constellation-root-star');
     await expect(rootStar).toBeVisible();
@@ -196,17 +195,19 @@ test.describe('v1.5: спиральная галактика — 6 сфер, с�
     expect(Number(scaleBefore)).toBeGreaterThan(0);
     expect(transformBefore).toContain('scale(');
 
-    // добавляем дочернюю цель B (parent = A) прямо в открытой панели
-    await openTab(zoomPanel, 'Цели');
-    await createGoalInPanel(page, zoomPanel, {
-      title: 'Дочерняя цель QA',
-      metric: 'numeric',
-      direction: 'increase',
-      baseline: 0,
-      target: 100,
-      horizon: 'Квартал',
-      parent: 'Корень системы QA',
-    });
+    // добавляем дочернюю цель B (parent=A) через кнопку «+» у звезды A → форма создания goal-form
+    const addSubButtonA = page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${aId}"]`);
+    await expect(addSubButtonA).toBeVisible();
+    await expect(addSubButtonA).toHaveAttribute('aria-label', 'Создать подцель: Корень системы QA');
+    await addSubButtonA.click();
+    const createForm = page.getByTestId('goal-form');
+    await expect(createForm).toBeVisible();
+    await expect(byLabel(createForm, 'Горизонт')).toHaveValue('quarter');
+    await expect(byLabel(createForm, 'Родитель')).toHaveValue(aId);
+    await expect(createForm.getByTestId('goal-form-progress')).toContainText('нет данных');
+    await byLabel(createForm, 'Название').fill('Дочерняя цель QA');
+    await createForm.getByRole('button', { name: /^Создать( цель)?$/ }).click();
+    await expect(createForm).toBeHidden();
     const bId = await readGoalId('Дочерняя цель QA');
     expect(bId).not.toBe('');
 
@@ -232,24 +233,29 @@ test.describe('v1.5: спиральная галактика — 6 сфер, с�
     await expectNoHorizontalOverflow(page, 'zoomed constellation with child goal');
     await screenshot(page, testInfo, 'spiral-zoomed-system');
 
-    // клик по звезде цели B → deep link goal=<B>, выбор цели в панели
+    // клик по звезде цели B → deep link goal=<B>, выбор цели и модальная форма цели с прогрессом
     await starB.click();
     await expect.poll(async () => (await hashParams(page)).goal).toBe(bId);
     expect((await hashParams(page)).sphere).toBe(careerId);
     await expect(starB).toHaveAttribute('data-selected', 'true');
     await expect(starB).toHaveAttribute('aria-pressed', 'true');
-    const goalCard = goalItem(page, 'Дочерняя цель QA');
-    await expect(goalCard).toBeVisible();
-    await expect(goalCard).toHaveAttribute('data-selected', 'true');
-    await expect(goalCard.getByTestId('goal-details')).toBeVisible();
-    await screenshot(page, testInfo, 'spiral-goal-star-selected');
+    const editForm = page.getByTestId('goal-form');
+    await expect(editForm).toBeVisible();
+    await expect(byLabel(editForm, 'Название')).toHaveValue('Дочерняя цель QA');
+    await expect(editForm.getByTestId('goal-form-progress')).toContainText('нет данных');
+    await expect(editForm.getByRole('button', { name: 'Сохранить', exact: true })).toBeVisible();
+    await expect(editForm.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible();
+    await screenshot(page, testInfo, 'spiral-goal-form-edit');
 
-    // Back убирает выбранную цель, оставляя созвездие и панель
+    // Escape закрывает форму без изменений; Back убирает выбранную цель, оставляя созвездие
+    await page.keyboard.press('Escape');
+    await expect(editForm).toBeHidden();
     await page.goBack();
     await expect.poll(async () => (await hashParams(page)).goal).toBeUndefined();
     expect((await hashParams(page)).sphere).toBe(careerId);
     await expect(starB).toHaveAttribute('data-selected', 'false');
-    await expect(zoomPanel).toBeVisible();
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     await expect(spiral).toBeVisible();
+    await expect(page.getByTestId('goal-form')).toHaveCount(0);
   });
 });

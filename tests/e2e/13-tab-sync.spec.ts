@@ -83,12 +83,16 @@ test.describe('Веб-портал: синхронизация вкладок о
     await expect(sphereListItem(second, 'Синхронная сфера QA').first()).toBeVisible();
 
     await sphereListItem(page, 'Синхронная сфера QA').first().click();
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('sphere-back')).toBeVisible();
+    await page.getByTestId('sphere-panel-open').click();
+    const overlay = page.getByTestId('sphere-overlay');
+    await expect(overlay).toBeVisible();
+    const panel = overlay.getByTestId('sphere-panel');
     await panel.getByRole('button', { name: 'Удалить', exact: true }).click();
     const dialog = visibleDialog(page);
     await expect(dialog).toBeVisible();
     await confirmDelete(page);
+    await expect(overlay).toHaveCount(0);
     await expect(sphereListItem(page, 'Синхронная сфера QA')).toHaveCount(0);
     await expect(sphereListItem(second, 'Синхронная сфера QA')).toHaveCount(0);
 

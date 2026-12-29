@@ -3,6 +3,7 @@ import {
   addMeasurement,
   addTask,
   clickNav,
+  closeSphereOverlay,
   createGoalInPanel,
   editMeasurement,
   ensureGoalDetails,
@@ -49,6 +50,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
     await expect(history.getByTestId('measurement-row').first()).toContainText('Первое измерение');
 
     // выполненная задача, привязанная к цели, не меняет числовой прогресс
+    await closeSphereOverlay(page);
     await clickNav(page, 'Сегодня', 'today');
     await page.getByTestId('today-date').fill('2026-12-10');
     await addTask(page, { title: 'Задача к цели QA', date: '2026-12-10', goal: 'Снижение QA' });

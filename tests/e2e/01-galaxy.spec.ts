@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  closeSphereOverlay,
   confirmDelete,
   constellation,
   createSphere,
@@ -167,16 +168,22 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
     await expect(spiral).toBeVisible();
     await expect(page.getByTestId('sphere-list')).toBeHidden();
 
-    // выбор созвездия клавиатурой → зум на систему, корневая звезда + пустая подсказка
+    // выбор созвездия клавиатурой → зум на систему, корневая звезда + пустая подсказка.
+    // v1.8: в центре только созвездие; постоянной панели/карточек целей нет.
     const health = constellation(page, 'Здоровье');
     await health.focus();
     await page.keyboard.press('Enter');
-    const panel = page.getByTestId('sphere-panel');
-    await expect(panel).toBeVisible();
-    await expect(panel).toContainText('Здоровье');
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await expect(health).toHaveAttribute('aria-pressed', 'true');
     await expect(spiral, 'спираль/созвездие остаются в DOM при зуме').toBeVisible();
     expect((await hashParams(page)).sphere).toBe(sphereIdByName.get('Здоровье')!);
+    // компактный тулбар у карты: назад, поставить задачу, «О сфере»
+    const toolbar = page.getByRole('group', { name: 'Действия со сферой Здоровье' });
+    await expect(toolbar).toBeVisible();
+    await expect(page.getByTestId('sphere-back')).toBeVisible();
+    await expect(page.getByTestId('wheel-task-add')).toContainText('Поставить задачу');
+    await expect(page.getByTestId('sphere-panel-open')).toContainText('О сфере');
     const rootStar = page.getByTestId('constellation-root-star');
     await expect(rootStar).toBeVisible();
     await expect(rootStar).toHaveAttribute('data-sphere-id', sphereIdByName.get('Здоровье')!);
@@ -185,11 +192,6 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
     await expect(page.getByTestId('goal-branch')).toHaveCount(0);
     await expect(page.getByTestId('constellation-empty-hint')).toBeVisible();
     await expect(page.getByTestId('constellation-empty-hint')).toContainText('Поставить цель');
-    for (const tab of ['Цели', 'Задачи', 'Итоги', 'Заметки']) {
-      await expect(panel.getByRole('tab', { name: tab, exact: true })).toBeVisible();
-    }
-    // описание выбранной сферы доступно в панели; карточек-описаний по-прежнему нет
-    await expect(panel).toContainText('Энергия, самочувствие, оздоровление');
     await expect(page.getByTestId('sphere-callout')).toHaveCount(0);
     await expect(page.getByTestId('wheel-callout')).toHaveCount(0);
     // v1.6: рисунок созвездия уходит на задний план (faded backdrop), узлы поверх
@@ -206,40 +208,61 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
       return (bg.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     });
     expect(backdropOrder, 'backdrop рисуется до звёзд системы').toBe(true);
-    await expectNoHorizontalOverflow(page, 'zoomed constellation with panel');
+    await expectNoHorizontalOverflow(page, 'zoomed constellation full width');
     await screenshot(page, testInfo, 'spiral-zoomed-empty');
 
-    // browser Back из созвездия → спираль (панель, звёзды и backdrop скрыты)
+    // «О сфере» открывает модальный оверлей с панелью сферы (вкладки/описание/действия)
+    await page.getByTestId('sphere-panel-open').click();
+    const overlay = page.getByTestId('sphere-overlay');
+    await expect(overlay).toBeVisible();
+    const panel = overlay.getByTestId('sphere-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('Здоровье');
+    await expect(panel).toContainText('Энергия, самочувствие, оздоровление');
+    for (const tab of ['Цели', 'Задачи', 'Итоги', 'Заметки']) {
+      await expect(panel.getByRole('tab', { name: tab, exact: true })).toBeVisible();
+    }
+    for (const action of ['Поставить задачу', 'Редактировать', 'Архивировать', 'Скопировать ссылку', 'Удалить']) {
+      await expect(overlay.getByRole('button', { name: action, exact: true }).first()).toBeVisible();
+    }
+    await expect(overlay).toHaveAttribute('role', 'dialog');
+    await expectNoHorizontalOverflow(page, 'sphere overlay');
+    await screenshot(page, testInfo, 'spiral-sphere-overlay');
+    await page.getByTestId('sphere-overlay-close').click();
+    await expect(overlay).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+
+    // browser Back из созвездия → спираль (звёзды, backdrop и тулбар скрыты)
     await page.goBack();
-    await expect(panel).toHaveCount(0);
     await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect(page.getByTestId('constellation-empty-hint')).toHaveCount(0);
     await expect(page.getByTestId('constellation-backdrop')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-back')).toHaveCount(0);
     await expect(spiral).toBeVisible();
     await expect(page.getByTestId('constellation')).toHaveCount(6);
     await expect(page.getByTestId('spiral-arm')).toHaveCount(6);
     await expect(health).toHaveAttribute('aria-pressed', 'false');
     expect((await hashParams(page)).sphere).toBeUndefined();
 
-    // Forward → созвездие снова выбрано (с backdrop)
+    // Forward → созвездие снова выбрано (с backdrop, без авто-открытия оверлея)
     await page.goForward();
-    await expect(panel).toBeVisible();
     await expect(rootStar).toBeVisible();
     await expect(page.getByTestId('constellation-backdrop')).toHaveCount(1);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await expect(health).toHaveAttribute('aria-pressed', 'true');
 
     // возврат кнопкой «← Галактика» (sphere-back) и выбор кликом другого созвездия
     await page.getByTestId('sphere-back').click();
-    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect(spiral).toBeVisible();
     await constellation(page, 'Карьера и финансы').click();
-    await expect(panel).toBeVisible();
-    await expect(panel).toContainText('Карьера и финансы');
-    await expect(constellation(page, 'Карьера и финансы')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('constellation-root-star')).toHaveAttribute(
       'data-sphere-id',
       sphereIdByName.get('Карьера и финансы')!,
     );
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
+    await expect(constellation(page, 'Карьера и финансы')).toHaveAttribute('aria-pressed', 'true');
     expect(pageErrors, 'no page errors on spiral galaxy').toEqual([]);
   });
 
@@ -278,12 +301,11 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
     await expect(page.locator('[data-testid="sphere-list-item"]:visible')).toHaveCount(7);
     await expect(sphereListItem(page, name).first()).toBeVisible();
 
-    // архивирование через панель сферы
+    // архивирование через панель сферы в оверлее «О сфере»
     let panel = await openSphere(page, name);
     await panel.getByRole('button', { name: 'Архивировать', exact: true }).click();
-    if (await panel.isVisible().catch(() => false)) {
-      await page.getByTestId('sphere-back').click();
-    }
+    await closeSphereOverlay(page);
+    await page.getByTestId('sphere-back').click();
     await ensureSphereListVisible(page);
     const archivedToggle = page.getByTestId('sphere-archived-toggle');
     await expect(archivedToggle).toBeVisible();
@@ -296,12 +318,18 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
       .filter({ hasText: name });
     await expect(archivedItem.first()).toBeVisible();
     await archivedItem.first().click();
-    panel = page.getByTestId('sphere-panel');
+    await expect(page.getByTestId('sphere-back')).toBeVisible();
+    panel = await (async () => {
+      await page.getByTestId('sphere-panel-open').click();
+      const overlay = page.getByTestId('sphere-overlay');
+      await expect(overlay).toBeVisible();
+      return overlay.getByTestId('sphere-panel');
+    })();
     await expect(panel).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Восстановить', exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Восстановить', exact: true }).click();
-    if (await panel.isVisible().catch(() => false)) {
-      await page.getByTestId('sphere-back').click();
-    }
+    await closeSphereOverlay(page);
+    await page.getByTestId('sphere-back').click();
     if ((await archivedToggle.getAttribute('aria-pressed')) === 'true') {
       await archivedToggle.click();
     }
@@ -315,6 +343,7 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.getByTestId('constellation')).toHaveCount(7);
     await expect(page.getByTestId('spiral-arm')).toHaveCount(7);
+    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect(constellation(page, name)).toBeVisible();
 
     // удаление сферы с предупреждением о связанных данных
@@ -325,6 +354,7 @@ test.describe('AC1 (v1.4): спиральная галактика и созве
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(/цел|задач|измерен/i);
     await confirmDelete(page);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await ensureSphereListVisible(page);
     await expect(sphereListItem(page, name)).toHaveCount(0);
     await expect(page.locator('[data-testid="sphere-list-item"]:visible')).toHaveCount(6);

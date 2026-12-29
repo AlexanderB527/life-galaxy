@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   addMeasurement,
   byLabel,
+  closeSphereOverlay,
   confirmDelete,
   constellation,
   createGoalInPanel,
@@ -13,6 +14,7 @@ import {
   openApp,
   openRoute,
   openSphereGoals,
+  openTab,
   readStore,
   reloadApp,
   screenshot,
@@ -108,41 +110,17 @@ async function expectStarsInside(page: Page, expectedStars: number): Promise<voi
   }
 }
 
-async function expectPopoverLayout(page: Page): Promise<void> {
-  const layout = await page.evaluate(() => {
-    const map = document.querySelector('[data-testid="galaxy-map"]')!;
-    const pop = document.querySelector('[data-testid="goal-popover"]')!;
-    const panel = document.querySelector('[data-testid="sphere-panel"]')!;
-    const m = map.getBoundingClientRect();
-    const p = pop.getBoundingClientRect();
-    const pan = panel.getBoundingClientRect();
-    const overlapW = Math.min(p.right, pan.right) - Math.max(p.left, pan.left);
-    const overlapH = Math.min(p.bottom, pan.bottom) - Math.max(p.top, pan.top);
-    return {
-      map: { left: m.left, top: m.top, right: m.right, bottom: m.bottom, width: m.width },
-      pop: { left: p.left, top: p.top, right: p.right, bottom: p.bottom, width: p.width, height: p.height },
-      panelOverlap: overlapW > 0.5 && overlapH > 0.5,
-      popoverFocus: document.activeElement === pop || pop.contains(document.activeElement),
-      insideMap:
-        p.left >= m.left - 2 &&
-        p.top >= m.top - 2 &&
-        p.right <= m.right + 2 &&
-        p.bottom <= m.bottom + 2,
-    };
-  });
-  expect(layout.popoverFocus, 'фокус на поповере при открытии').toBe(true);
-  expect(layout.insideMap, `поповер внутри карты (${JSON.stringify(layout.pop)} vs ${JSON.stringify(layout.map)})`).toBe(true);
-  expect(layout.pop.width, 'поповер не шире карты').toBeLessThanOrEqual(layout.map.width);
-  expect(layout.panelOverlap, 'поповер не перекрывает панель сферы').toBe(false);
-}
-
 async function idsByTitle(page: Page): Promise<Map<string, string>> {
   const goals = await readStore(page, 'goals');
   return new Map(goals.map((row) => [String(row.title), String(row.id)]));
 }
 
-test.describe('v1.7: звёзды-цели на карте и поповер цели поверх созвездия', () => {
-  test('карта без зума: constellation-star/branch по сферам, live-обновление при добавлении/архивации/удалении цели, hit-area ≥44px, без overflow', async ({ page }, testInfo) => {
+async function zoomTransform(page: Page): Promise<string> {
+  return page.locator('.spiral-zoom-layer').evaluate((el) => (el as SVGElement).style.transform);
+}
+
+test.describe('v1.7/v1.8: звёзды-цели на карте и форма цели поверх созвездия (без постоянной панели)', () => {
+  test('карта без зума: constellation-star/branch по сферам, live-обновление (через оверлей «О сфере»), hit-area ≥44px, без overflow', async ({ page }, testInfo) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
@@ -152,6 +130,9 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.getByTestId('sphere-callout')).toHaveCount(0);
     await expect(page.getByTestId('wheel-callout')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
+    await expect(page.getByTestId('goal-popover')).toHaveCount(0);
 
     // пустой профиль: на карте нет звёзд целей и веток
     await expect(page.getByTestId('constellation-star')).toHaveCount(0);
@@ -163,7 +144,7 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     expect(healthId).not.toBe('');
     expect(restId).not.toBe('');
 
-    // создаём A (root) и B (child) в сфере «Здоровье» через панель
+    // создаём A (root) и B (child) в сфере «Здоровье» через оверлей панели сферы
     const panel = await openSphereGoals(page, 'Здоровье');
     await createGoalInPanel(page, panel, {
       title: 'Цель карты A',
@@ -187,11 +168,14 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     const bId = ids.get('Подцель карты B') ?? '';
     expect(aId).not.toBe('');
     expect(bId).not.toBe('');
+    await closeSphereOverlay(page);
 
     // возвращаемся на основную карту без зума
     await openRoute(page, 'galaxy');
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     await expect(page.getByTestId('constellation-star')).toHaveCount(2);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(2);
     const starA = page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`);
@@ -212,10 +196,14 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     await expectNoHorizontalOverflow(page, 'map with goal stars');
     await screenshot(page, testInfo, 'spiral-map-goal-stars');
 
-    // добавление цели C (top-level) через панель в зуме → карта обновляется
+    // добавление цели C (top-level) через оверлей «О сфере» → карта обновляется
     await constellation(page, 'Здоровье').click();
-    const zoomPanel = page.getByTestId('sphere-panel');
-    await expect(zoomPanel).toBeVisible();
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await page.getByTestId('sphere-panel-open').click();
+    const overlay = page.getByTestId('sphere-overlay');
+    await expect(overlay).toBeVisible();
+    const zoomPanel = overlay.getByTestId('sphere-panel');
+    await openTab(zoomPanel, 'Цели');
     await createGoalInPanel(page, zoomPanel, {
       title: 'Цель карты C',
       metric: 'numeric',
@@ -226,6 +214,7 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     });
     const cId = (await idsByTitle(page)).get('Цель карты C') ?? '';
     expect(cId).not.toBe('');
+    await closeSphereOverlay(page);
     await page.getByTestId('sphere-back').click();
     await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect(page.getByTestId('constellation-star')).toHaveCount(3);
@@ -237,6 +226,10 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
 
     // архивация B → звезда B и ветка A→B исчезают с карты
     await constellation(page, 'Здоровье').click();
+    await page.getByTestId('sphere-panel-open').click();
+    await expect(overlay).toBeVisible();
+    const archivePanel = overlay.getByTestId('sphere-panel');
+    await openTab(archivePanel, 'Цели');
     await goalItem(page, 'Подцель карты B').getByTestId('goal-archive').click();
     await expect
       .poll(async () => {
@@ -244,6 +237,7 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
         return rows.find((row) => row.id === bId)?.status;
       })
       .toBe('archived');
+    await closeSphereOverlay(page);
     await page.getByTestId('sphere-back').click();
     await expect(page.getByTestId('constellation-star')).toHaveCount(2);
     await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${bId}"]`)).toHaveCount(0);
@@ -252,11 +246,16 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
 
     // удаление C → остаётся только A
     await constellation(page, 'Здоровье').click();
+    await page.getByTestId('sphere-panel-open').click();
+    await expect(overlay).toBeVisible();
+    const deletePanel = overlay.getByTestId('sphere-panel');
+    await openTab(deletePanel, 'Цели');
     await goalItem(page, 'Цель карты C').getByTestId('goal-delete').click();
     const dialog = visibleDialog(page);
     await expect(dialog).toBeVisible();
     await confirmDelete(page);
     await expect.poll(async () => (await readStore(page, 'goals')).length).toBe(2);
+    await closeSphereOverlay(page);
     await page.getByTestId('sphere-back').click();
     await expect(page.getByTestId('constellation-star')).toHaveCount(1);
     await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`)).toBeVisible();
@@ -269,10 +268,12 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     await expectNoFatalError(page);
     await expect(page.getByTestId('constellation-star')).toHaveCount(1);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(1);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('goal-popover')).toHaveCount(0);
     expect(pageErrors, 'no page errors').toEqual([]);
   });
 
-  test('поповер цели: клик по звезде на карте/в зуме, прогресс 50% и «нет данных», закрытие/Escape, переключение, редактирование, добавление подцели, reload', async ({ page }, testInfo) => {
+  test('клик по звезде открывает goal-form поверх созвездия: поля предзаполнены, прогресс 50% / нет данных / перевыполнена; Отмена/Escape; переключение; сохранение; создание подцели; reload deep link', async ({ page }, testInfo) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
@@ -312,6 +313,7 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
       target: 100,
       horizon: 'День',
     });
+    await closeSphereOverlay(page);
     const ids = await idsByTitle(page);
     const aId = ids.get('Цель прогресса QA') ?? '';
     const cId = ids.get('Цель без данных QA') ?? '';
@@ -323,122 +325,141 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
     await expect(page.getByTestId('constellation-star')).toHaveCount(3);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(3);
 
-    // клик по звезде A на карте → зум + поповер поверх созвездия
+    // клик по звезде A на карте → зум + модальная форма цели (goal-form) с прогрессом 50%
     const mapStarA = page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`);
     await mapStarA.click();
-    const popover = page.getByTestId('goal-popover');
-    await expect(popover).toBeVisible();
-    await expect(popover).toHaveAttribute('role', 'dialog');
-    await expect(popover).toHaveAttribute('aria-label', 'Цель: Цель прогресса QA');
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Цель прогресса QA');
-    await expect(page.getByTestId('goal-popover-description')).toHaveText('Синтетическое описание цели');
-    await expect(page.getByTestId('goal-popover-progress')).toContainText('50%');
-    await expect(popover).not.toContainText(/NaN|undefined/);
-    await expect(popover).toContainText('Год');
-    await expect(popover).toContainText('Активна');
-    const closeButton = page.getByTestId('goal-popover-close');
-    await expect(closeButton).toHaveAttribute('aria-label', 'Закрыть');
-    const closeBox = await closeButton.boundingBox();
-    expect(closeBox!.width).toBeGreaterThanOrEqual(43.5);
-    expect(closeBox!.height).toBeGreaterThanOrEqual(43.5);
-    // выбраны сфера и цель, спираль/созвездие под поповером, панель сферы на месте
+    const form = page.getByTestId('goal-form');
+    await expect(form).toBeVisible();
+    await expect(page.getByTestId('goal-popover')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
     expect((await hashParams(page)).sphere).toBe(healthId);
     expect((await hashParams(page)).goal).toBe(aId);
     await expect(page.getByTestId('constellation-root-star')).toBeVisible();
-    await expect(page.getByTestId('constellation-backdrop')).toHaveCount(1);
     await expect(page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`)).toHaveAttribute(
       'data-selected',
       'true',
     );
-    await expect(page.getByTestId('sphere-panel')).toBeVisible();
-    await expect(page.getByTestId('sphere-callout')).toHaveCount(0);
-    await expect(page.getByTestId('wheel-callout')).toHaveCount(0);
-    await expectPopoverLayout(page);
-    await expectNoHorizontalOverflow(page, 'goal popover over constellation');
-    await expectStarsInside(page, 4);
-    await screenshot(page, testInfo, 'spiral-goal-popover');
+    await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`)).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+    await expect(page.getByTestId('constellation-backdrop')).toHaveCount(1);
+    // предзаполненные поля и прогресс
+    await expect(byLabel(form, 'Название', 'Название цели')).toHaveValue('Цель прогресса QA');
+    await expect(byLabel(form, 'Описание')).toHaveValue('Синтетическое описание цели');
+    await expect(byLabel(form, 'Базовое значение', 'Стартовое значение')).toHaveValue('100');
+    await expect(byLabel(form, 'Целевое значение')).toHaveValue('80');
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('year');
+    await expect(byLabel(form, 'Родитель')).toHaveValue('');
+    const progress = form.getByTestId('goal-form-progress');
+    await expect(progress).toContainText('50%');
+    await expect(progress).not.toContainText(/NaN|Infinity/);
+    await expect(form.getByRole('button', { name: 'Сохранить', exact: true })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible();
+    await screenshot(page, testInfo, 'spiral-goal-form-progress');
 
-    // переключение на звезду C в зуме → содержимое поповера меняется, «нет данных»
+    // Escape закрывает форму без изменений; выбор/URL остаются; повторный клик открывает снова
+    await page.keyboard.press('Escape');
+    await expect(form).toBeHidden();
+    expect((await hashParams(page)).goal).toBe(aId);
+    await page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`).click();
+    await expect(form).toBeVisible();
+    await form.getByRole('button', { name: 'Отмена', exact: true }).click();
+    await expect(form).toBeHidden();
+
+    // переключение: клик по другой звезде C в зуме → форма с данными C, прогресс «нет данных»
     await page.locator(`[data-testid="goal-star"][data-goal-id="${cId}"]`).click();
-    await expect(popover).toHaveAttribute('aria-label', 'Цель: Цель без данных QA');
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Цель без данных QA');
-    await expect(page.getByTestId('goal-popover-description')).toHaveText('Описание не добавлено');
-    await expect(page.getByTestId('goal-popover-progress')).toContainText('нет данных');
-    await expect(page.getByTestId('goal-popover-progress')).not.toContainText(/NaN|Infinity/);
+    await expect(form).toBeVisible();
+    await expect(byLabel(form, 'Название', 'Название цели')).toHaveValue('Цель без данных QA');
+    await expect(byLabel(form, 'Описание')).toHaveValue('');
+    await expect(form.getByTestId('goal-form-progress')).toContainText('нет данных');
+    await expect(form.getByTestId('goal-form-progress')).not.toContainText(/NaN|Infinity/);
     await expect.poll(async () => (await hashParams(page)).goal).toBe(cId);
-    await expectPopoverLayout(page);
-    await screenshot(page, testInfo, 'spiral-goal-popover-nodata');
-
-    // закрытие кнопкой: поповер скрыт, выбор/URL могут остаться; повторный клик открывает снова
-    await closeButton.click();
-    await expect(popover).toHaveCount(0);
-    expect((await hashParams(page)).goal).toBe(cId);
-    await page.locator(`[data-testid="goal-star"][data-goal-id="${cId}"]`).click();
-    await expect(popover).toBeVisible();
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Цель без данных QA');
-
-    // Escape закрывает поповер
+    await expect(page.locator(`[data-testid="goal-star"][data-goal-id="${cId}"]`)).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+    await screenshot(page, testInfo, 'spiral-goal-form-nodata');
     await page.keyboard.press('Escape');
-    await expect(popover).toHaveCount(0);
-    await page.locator(`[data-testid="goal-star"][data-goal-id="${cId}"]`).click();
-    await expect(popover).toBeVisible();
+    await expect(form).toBeHidden();
 
-    // цель с горизонтом day: кнопки «Добавить подцель» в поповере нет
+    // цель с горизонтом day: кнопки «Создать подцель» у неё нет; форма редактирования открывается
+    await expect(page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${dId}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${aId}"]`)).toHaveCount(1);
     await page.locator(`[data-testid="goal-star"][data-goal-id="${dId}"]`).click();
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Дневная цель QA');
-    await expect(page.getByTestId('goal-popover-add-subgoal')).toHaveCount(0);
-    await expect(page.getByTestId('goal-popover-progress')).toContainText('нет данных');
+    await expect(form).toBeVisible();
+    await expect(byLabel(form, 'Название', 'Название цели')).toHaveValue('Дневная цель QA');
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('day');
+    await expect(form.getByTestId('goal-form-progress')).toContainText('нет данных');
     await page.keyboard.press('Escape');
-    await expect(popover).toHaveCount(0);
+    await expect(form).toBeHidden();
 
-    // назад к спирали; звёзды на карте остаются, клик по звезде A снова открывает поповер
-    await page.getByTestId('sphere-back').click();
-    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
-    await expect(page.getByTestId('constellation-star')).toHaveCount(3);
-    await page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`).click();
-    await expect(popover).toBeVisible();
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Цель прогресса QA');
-
-    // редактирование из поповера открывает GoalFormDialog; после сохранения поповер и звезда обновляются
-    await page.getByTestId('goal-popover-edit').click();
-    const editForm = page.getByTestId('goal-form');
-    await expect(editForm).toBeVisible();
-    await expect(visibleDialog(page)).toBeVisible();
-    await byLabel(editForm, 'Название', 'Название цели').fill('Цель прогресса QA (ред.)');
-    await editForm.getByRole('button', { name: 'Сохранить', exact: true }).click();
-    await expect(editForm).toBeHidden();
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Цель прогресса QA (ред.)');
+    // редактирование и сохранение: меняется название в звезде/форме/IndexedDB, прогресс и описание сохраняются
+    await page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`).click();
+    await expect(form).toBeVisible();
+    await byLabel(form, 'Название', 'Название цели').fill('Цель прогресса QA (ред.)');
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(form).toBeHidden();
+    await expect.poll(async () => (await hashParams(page)).goal).toBe(aId);
     await expect(page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`)).toHaveAttribute(
       'aria-label',
       'Цель: Цель прогресса QA (ред.)',
     );
-    await expect(page.getByTestId('goal-popover-progress')).toContainText('50%');
-    await expect(page.getByTestId('goal-popover-description')).toHaveText('Синтетическое описание цели');
+    await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`)).toHaveAttribute(
+      'aria-label',
+      'Цель: Цель прогресса QA (ред.)',
+    );
     const editedGoal = (await readStore(page, 'goals')).find((row) => row.id === aId);
     expect(editedGoal?.title).toBe('Цель прогресса QA (ред.)');
+    expect(editedGoal?.description).toBe('Синтетическое описание цели');
 
-    // добавление подцели из поповера: parent=A (year) → горизонт quarter
-    await page.getByTestId('goal-popover-add-subgoal').click();
-    const nodeForm = page.getByTestId('node-goal-form');
-    await expect(nodeForm).toBeVisible();
-    await expect(page.getByTestId('node-goal-context')).toContainText('Цель прогресса QA (ред.)');
-    await expect(page.getByTestId('node-goal-context')).toContainText('Квартал');
-    await byLabel(nodeForm, 'Название').fill('Подцель из поповера QA');
-    await nodeForm.getByRole('button', { name: 'Создать', exact: true }).click();
-    await expect(nodeForm).toBeHidden();
+    // перевыполнение в форме: добавляем измерение 70 (цель 80, снижение) → 100% и «перевыполнена»
+    await page.getByTestId('sphere-panel-open').click();
+    const overlay = page.getByTestId('sphere-overlay');
+    await expect(overlay).toBeVisible();
+    const overlayPanel = overlay.getByTestId('sphere-panel');
+    await openTab(overlayPanel, 'Цели');
+    await addMeasurement(goalItem(page, 'Цель прогресса QA (ред.)'), 70, '2026-12-12', 'Перевыполнение');
+    await closeSphereOverlay(page);
+    await page.locator(`[data-testid="goal-star"][data-goal-id="${aId}"]`).click();
+    await expect(form).toBeVisible();
+    const progressOver = form.getByTestId('goal-form-progress');
+    await expect(progressOver).toContainText('100%');
+    await expect(progressOver).toContainText(/перевыполнена/i);
+    await expect(progressOver).not.toContainText(/NaN|Infinity/);
+    await page.keyboard.press('Escape');
+    await expect(form).toBeHidden();
+
+    // создание подцели кнопкой goal-add-subgoal у A → goal-form create с предзаполненными Родитель/Горизонт
+    const transformBefore = await zoomTransform(page);
+    await page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${aId}"]`).click();
+    await expect(form).toBeVisible();
+    await expect(byLabel(form, 'Название', 'Название цели')).toHaveValue('');
+    await expect(byLabel(form, 'Родитель')).toHaveValue(aId);
+    await expect(byLabel(form, 'Горизонт')).toHaveValue('quarter');
+    await expect(form.getByTestId('goal-form-progress')).toContainText('нет данных');
+    await expect(form.getByRole('button', { name: 'Создать цель', exact: true })).toBeVisible();
+    await screenshot(page, testInfo, 'spiral-goal-form-subgoal');
+    await byLabel(form, 'Название', 'Название цели').fill('Подцель из формы QA');
+    await form.getByRole('button', { name: 'Создать цель', exact: true }).click();
+    await expect(form).toBeHidden();
     await expect.poll(async () => (await readStore(page, 'goals')).length).toBe(4);
     const allGoals = await readStore(page, 'goals');
-    const sub = allGoals.find((row) => row.title === 'Подцель из поповера QA');
+    const sub = allGoals.find((row) => row.title === 'Подцель из формы QA');
     expect(sub, 'подцель создана').toBeTruthy();
     const subId = String(sub!.id);
     expect(sub!.parentId).toBe(aId);
     expect(sub!.horizon).toBe('quarter');
     expect(sub!.sphereId).toBe(healthId);
 
-    // поповер переключился на новую подцель; на карте 4 звезды и 4 ветки (root→A, root→C, root→D, A→sub)
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Подцель из поповера QA');
+    // новая звезда/ветка сразу; hash на подцель; зум пересчитан и все звёзды в bounds
     await expect.poll(async () => (await hashParams(page)).goal).toBe(subId);
     await expect(page.locator(`[data-testid="goal-star"][data-goal-id="${subId}"]`)).toBeVisible();
+    await expect(page.locator(`[data-testid="goal-star"][data-goal-id="${subId}"]`)).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
     await expect(page.getByTestId('constellation-star')).toHaveCount(4);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(4);
     expect(await branchPairs(page, 'constellation-branch')).toEqual(
@@ -449,26 +470,34 @@ test.describe('v1.7: звёзды-цели на карте и поповер ц�
       [`${aId}->${subId}`, `root->${aId}`, `root->${cId}`, `root->${dId}`].sort(),
     );
     await expectStarsInside(page, 5);
-    await expectPopoverLayout(page);
-    await expectNoHorizontalOverflow(page, 'popover after adding subgoal');
-    await screenshot(page, testInfo, 'spiral-goal-popover-subgoal');
+    expect(await zoomTransform(page), 'зум пересчитан после добавления подцели').not.toBe(transformBefore);
+    await expectNoHorizontalOverflow(page, 'zoomed constellation after adding subgoal');
 
     // назад к спирали: новая звезда и ветка видны на карте
     await page.getByTestId('sphere-back').click();
+    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect(page.getByTestId('constellation-star')).toHaveCount(4);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(4);
     await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${subId}"]`)).toBeVisible();
     await expectMapStarsInside(page, 4);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
 
-    // reload с deep link на подцель: поповер и структура сохраняются
+    // reload с deep link на подцель: зум/выбор/структура сохраняются, форма автоматически не открывается
     await page.goto(`/#/galaxy?sphere=${healthId}&goal=${subId}`);
     await waitForAppReady(page);
     await expectNoFatalError(page);
-    await expect(page.getByTestId('goal-popover')).toBeVisible();
-    await expect(page.getByTestId('goal-popover-title')).toHaveText('Подцель из поповера QA');
+    await expect(page.getByTestId('goal-form')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('sphere-overlay')).toHaveCount(0);
+    await expect(page.getByTestId('goal-popover')).toHaveCount(0);
+    await expect(page.locator(`[data-testid="goal-star"][data-goal-id="${subId}"]`)).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
     await expect(page.getByTestId('constellation-star')).toHaveCount(4);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(4);
     await expectStarsInside(page, 5);
+    await expect.poll(async () => (await hashParams(page)).goal).toBe(subId);
     expect(pageErrors, 'no page errors').toEqual([]);
   });
 });

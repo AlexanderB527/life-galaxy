@@ -3,6 +3,7 @@ import {
   addMeasurement,
   addTask,
   clickNav,
+  closeSphereOverlay,
   createGoalInPanel,
   ensureGoalDetails,
   expectHeading,
@@ -43,6 +44,7 @@ test.describe('Итоги: квартальный обзор', () => {
     const goal = goalItem(page, 'Квартальная цель итогов QA');
     await ensureGoalDetails(goal);
     await addMeasurement(goal, 25, today, 'Измерение для итогов');
+    await closeSphereOverlay(page);
 
     // две задачи в текущем квартале: одна done, одна planned → 50% среди активных
     await clickNav(page, 'Сегодня', 'today');

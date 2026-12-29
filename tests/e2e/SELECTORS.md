@@ -207,7 +207,7 @@ match a selector, tell QA so the test (not the contract silently) is updated.
   adapts, all stars stay inside `galaxy-map` bounds), panel shows the new goal. Chain root→A(quarter)→B(month)→C(week)→D(day)
   is supported; D has no `goal-add-subgoal`. Reload preserves stars, branches, selection, backdrop.
 
-### v1.7 map goal stars + goal popover (current)
+### v1.7 map goal stars + goal popover (historical; popover removed in v1.8)
 
 - **Main map without zoom** (`spiral-galaxy`): for each active sphere with non-archived goals, all goals are rendered as
   `data-testid="constellation-star"` elements (`data-goal-id`, `data-sphere-id`, `data-selected="true|false"`, `role="button"`,
@@ -235,3 +235,37 @@ match a selector, tell QA so the test (not the contract silently) is updated.
   - Popover must not break v1.6 selectors (`goal-star`, `goal-branch`, `constellation-root-star`, `root-add-goal`,
     `goal-add-subgoal`, `node-goal-form`, `wheel-task-add`, `quick-task-form`, `sphere-panel`), backdrop, no callouts, 6 spheres,
     arms, deep links/Back/Forward, or list toggle.
+
+## v1.8 — центр только галактика/созвездие; «О сфере» оверлей; форма цели поверх созвездия (current)
+
+- **No persistent panel/cards in Galaxy center**: `data-testid="sphere-panel"` is NOT rendered next to the map; no
+  `goal-popover`; no `node-goal-form`; `.spiral-view.has-panel` is not used — spiral/constellation is full width.
+  `goal-form` is not auto-opened by deep links (`#/galaxy?sphere=&goal=` selects sphere/goal and zooms; form stays closed).
+- **Sphere toolbar** (visible whenever a sphere is selected, in galaxy zoom or list view):
+  group `role="group"` with accessible name `Действия со сферой <name>` containing `sphere-back` («← Галактика`),
+  `wheel-task-add` («Поставить задачу»), `sphere-panel-open` («О сфере»). `sphere-back` clears selection and returns to spiral.
+- **Sphere overlay**: clicking `sphere-panel-open` opens `data-testid="sphere-overlay"` (`role="dialog"`, modal over map)
+  containing `data-testid="sphere-panel"` with the existing tabs `Цели`/`Задачи`/`Итоги`/`Заметки`, CRUD, measurements and
+  sphere actions (`Редактировать`, `Архивировать`/`Восстановить`, `Удалить`, `Скопировать ссылку`, `Поставить задачу`).
+  Close button `data-testid="sphere-overlay-close"` (`aria-label="Закрыть"`), Escape (topmost modal closes first) or
+  backdrop click closes it. Changing/clearing the selected sphere or deleting it closes the overlay.
+  Descriptions of spheres remain in the overlay panel and in constellation `aria-description`/`title`; no `sphere-callout`/`wheel-callout`.
+- **Goal click → edit form over constellation**: clicking `constellation-star` (map) or `goal-star` (zoom) selects the goal
+  (`#/galaxy?sphere=<id>&goal=<id>`; zoomed if from map) and opens the full `data-testid="goal-form"` (`role="dialog"`,
+  heading `Редактировать цель`) prefilled with all goal fields. Inside the form `data-testid="goal-form-progress"` shows
+  `computeGoalProgress`: `50%`, `нет данных`, or `100% — перевыполнена`, never NaN/Infinity. Buttons `Сохранить` (validate +
+  save; updates star/forest/map/IndexedDB and closes form) and `Отмена` (closes without change); Escape closes. Validation
+  errors `role="alert"`. Clicking another star (after closing form) switches the form content.
+- **Create goal/subgoal from stars**: `root-add-goal` (`aria-label="Создать цель"`) and `goal-add-subgoal` (`data-goal-id`,
+  `aria-label="Создать подцель: <title>"`; absent for horizon `day`) open the same `goal-form` in create mode
+  (heading `Создать цель`): `Название` empty (required, trim non-empty), `Описание` empty, `Горизонт` prefilled
+  (`quarter` for root; next horizon after parent for subgoal: quarter→month→week→day), `Родитель` prefilled (empty for root,
+  parent goal id for subgoal), `goal-form-progress` = `нет данных`; submit button `Создать цель`; cancel `Отмена`; Escape
+  closes; empty title → `role="alert"`, nothing created. Created goal stores `sphereId`, `parentId` (null or parent id),
+  `horizon` (quarter/month/week/day), `metricType='stages'` (empty starter stage rows ignored → `stages=[]`), empty
+  dates/baseline/target. On save form closes, new `goal-star`/`constellation-star` and branch appear immediately, hash
+  `?goal=<newId>`, zoom refits; chain to `day` supported; no add-subgoal button for day horizon. Buttons are real `<button>`
+  ≥44px, keyboard operable, do not overlap.
+- **Preserved**: main-map `constellation-star`/`constellation-branch` (real edges only, live updates), hit area ≥44px,
+  6 spheres/arms/patterns/backdrop, no callouts, quick task (`wheel-task-add` → `quick-task-form`, `Задача добавлена…`
+  `role=status` or overlay Tasks tab), `Галактика`/`Список`, deep links/Back/Forward, list/archive/delete.
