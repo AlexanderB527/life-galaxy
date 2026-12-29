@@ -43,6 +43,7 @@ export function ReviewPage() {
     return a.createdAt.localeCompare(b.createdAt);
   });
   const sphereNames = new Map(data.spheres.map((sphere) => [sphere.id, sphere.name]));
+  const goalSphereIds = new Map(data.goals.map((goal) => [goal.id, goal.sphereId]));
   const goals = data.goals.filter((goal) => goal.status !== 'archived');
   const currentYear = parseDateKey(today).getFullYear();
   const years = new Set<number>();
@@ -144,19 +145,25 @@ export function ReviewPage() {
           <div className="lg-empty">Задач за выбранный квартал нет — нет данных.</div>
         ) : (
           <ul className="daily-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {sortedTasks.map((task) => (
-              <li key={task.id} className="lg-card-soft daily-stack" style={{ gap: 4 }}>
-                <strong className="daily-break">{task.title}</strong>
-                <span className="lg-muted lg-small">
-                  {task.date} ·{' '}
-                  {task.status === 'done'
-                    ? 'Выполнено'
-                    : task.status === 'cancelled'
-                      ? 'Отменено'
-                      : 'В плане'}
-                </span>
-              </li>
-            ))}
+            {sortedTasks.map((task) => {
+              const linkedSphereId =
+                task.sphereId ?? (task.goalId ? goalSphereIds.get(task.goalId) : null) ?? undefined;
+              const linkedSphereName = linkedSphereId ? sphereNames.get(linkedSphereId) : undefined;
+              return (
+                <li key={task.id} className="lg-card-soft daily-stack" style={{ gap: 4 }}>
+                  <strong className="daily-break">{task.title}</strong>
+                  <span className="lg-muted lg-small">
+                    {task.date} ·{' '}
+                    {task.status === 'done'
+                      ? 'Выполнено'
+                      : task.status === 'cancelled'
+                        ? 'Отменено'
+                        : 'В плане'}
+                    {linkedSphereName ? ` · Сфера: ${linkedSphereName}` : ''}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

@@ -139,6 +139,8 @@ export function TodayPage() {
     return a.createdAt.localeCompare(b.createdAt);
   });
   const goalTitles = new Map(data.goals.map((goal) => [goal.id, goal.title]));
+  const goalSphereIds = new Map(data.goals.map((goal) => [goal.id, goal.sphereId]));
+  const sphereNames = new Map(data.spheres.map((sphere) => [sphere.id, sphere.name]));
   const goalOptions = [...data.goals].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
 
   function syncUrl(date: DateKey, nextPeriod: Period) {
@@ -177,13 +179,16 @@ export function TodayPage() {
     }
     setBusy(true);
     try {
+      const goalId = taskGoalId || null;
+      const selectedGoal = goalId ? snapshot.goals.find((goal) => goal.id === goalId) : undefined;
       const task = createTask({
         title,
         description: taskDescription.trim(),
         date: taskDate,
-        goalId: taskGoalId || null,
+        goalId,
+        sphereId: selectedGoal?.sphereId ?? null,
       });
-      const errors = validateTask(task, snapshot.goals);
+      const errors = validateTask(task, snapshot.goals, snapshot.spheres);
       if (errors.length > 0) {
         setTaskFormError(errors.join('; '));
         return;
@@ -394,6 +399,9 @@ export function TodayPage() {
           <ul className="daily-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {sortedTasks.map((task) => {
               const linkedGoalTitle = task.goalId ? goalTitles.get(task.goalId) : undefined;
+              const linkedSphereId =
+                task.sphereId ?? (task.goalId ? goalSphereIds.get(task.goalId) : null) ?? undefined;
+              const linkedSphereName = linkedSphereId ? sphereNames.get(linkedSphereId) : undefined;
               const rescheduleOpen = rescheduleTaskId === task.id;
               return (
                 <li
@@ -402,6 +410,7 @@ export function TodayPage() {
                   data-testid="task-item"
                   data-task-id={task.id}
                   data-status={task.status}
+                  data-sphere-id={linkedSphereId}
                 >
                   <div className="daily-task-head">
                     <div className="daily-task-title daily-stack" style={{ gap: 4 }}>
@@ -413,6 +422,11 @@ export function TodayPage() {
 
                   <div className="daily-meta">
                     <span>Дата: {task.date}</span>
+                    {linkedSphereName ? (
+                      <span className="lg-badge" data-testid="task-sphere">
+                        Сфера: {linkedSphereName}
+                      </span>
+                    ) : null}
                     {linkedGoalTitle ? <span>Цель: {linkedGoalTitle}</span> : null}
                   </div>
 
