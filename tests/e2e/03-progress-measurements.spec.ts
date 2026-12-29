@@ -20,7 +20,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
   test('100→80 @90 = 50%; задача done не меняет прогресс; правка/история; перевыполнение', async ({ page }) => {
     await openApp(page);
     await expectNoFatalError(page);
-    const panel = await openSphereGoals(page, 'Финансы');
+    const panel = await openSphereGoals(page, 'Карьера и финансы');
     await createGoalInPanel(page, panel, {
       title: 'Снижение QA',
       metric: 'numeric',
@@ -58,7 +58,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
     await expect(task).toHaveAttribute('data-status', 'done');
 
     await clickNav(page, 'Галактика', 'galaxy');
-    await openSphereGoals(page, 'Финансы');
+    await openSphereGoals(page, 'Карьера и финансы');
     const goalAfterTask = goalItem(page, 'Снижение QA');
     await expect(goalAfterTask.getByTestId('goal-progress')).toContainText('50%');
 
@@ -84,7 +84,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
     await reloadApp(page);
     await expectNoFatalError(page);
     await openRoute(page, 'galaxy');
-    await openSphereGoals(page, 'Финансы');
+    await openSphereGoals(page, 'Карьера и финансы');
     const persisted = goalItem(page, 'Снижение QA');
     await expect(persisted.getByTestId('goal-progress')).toContainText('100%');
     await expect(persisted).toContainText(/перевыполнена/i);
@@ -117,7 +117,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
   test('качественная цель: доля выполненных этапов', async ({ page }) => {
     await openApp(page);
     await expectNoFatalError(page);
-    const panel = await openSphereGoals(page, 'Духовность');
+    const panel = await openSphereGoals(page, 'Отдых');
     await createGoalInPanel(page, panel, {
       title: 'Этапы QA',
       metric: 'stages',
@@ -142,7 +142,7 @@ test.describe('AC3: прогресс по метрикам, измерения, 
 
     await reloadApp(page);
     await openRoute(page, 'galaxy');
-    await openSphereGoals(page, 'Духовность');
+    await openSphereGoals(page, 'Отдых');
     await expect(goalItem(page, 'Этапы QA').getByTestId('goal-progress')).toContainText('50%');
     await expect(page.locator('main#main')).not.toContainText(/NaN|Infinity/);
   });

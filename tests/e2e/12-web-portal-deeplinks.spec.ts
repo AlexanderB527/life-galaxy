@@ -15,9 +15,9 @@ import {
   screenshot,
   taskItem,
   todayKey,
+  constellation,
   waitForAppReady,
   wheelRoot,
-  wheelSegment,
 } from './helpers';
 
 test.describe('Веб-портал: deep links и история браузера', () => {
@@ -29,7 +29,7 @@ test.describe('Веб-портал: deep links и история браузер�
     await expectNoFatalError(page);
 
     // создаём цель, чтобы получить реальные id сферы и цели
-    const panel = await openSphereGoals(page, 'Карьера');
+    const panel = await openSphereGoals(page, 'Карьера и финансы');
     await createGoalInPanel(page, panel, {
       title: 'Цель deep link QA',
       metric: 'numeric',
@@ -40,32 +40,36 @@ test.describe('Веб-портал: deep links и история браузер�
     });
     const spheres = await readStore(page, 'spheres');
     const goals = await readStore(page, 'goals');
-    const sphereId = String(spheres.find((row) => row.name === 'Карьера')?.id ?? '');
+    const sphereId = String(spheres.find((row) => row.name === 'Карьера и финансы')?.id ?? '');
     const goalId = String(goals.find((row) => row.title === 'Цель deep link QA')?.id ?? '');
     expect(sphereId).not.toBe('');
     expect(goalId).not.toBe('');
 
-    // чистое колесо без выбранной сферы (без сайдбара)
+    // чистая спиральная галактика без выбранной сферы (без сайдбара)
     await openRoute(page, 'galaxy');
     await expect(wheelRoot(page)).toBeVisible();
+    await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.locator('main aside')).toHaveCount(0);
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
     expect(await hashParams(page)).toEqual({});
 
-    // выбор сектора колеса пишет sphere=<id> в hash-query и добавляет запись истории
-    await wheelSegment(page, 'Карьера').click();
+    // выбор созвездия пишет sphere=<id> в hash-query, зумит систему и добавляет запись истории
+    await constellation(page, 'Карьера и финансы').click();
     await expect(page.getByTestId('sphere-panel')).toBeVisible();
-    await expect(page.getByTestId('sphere-panel')).toContainText('Карьера');
+    await expect(page.getByTestId('sphere-panel')).toContainText('Карьера и финансы');
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     expect((await hashParams(page)).sphere).toBe(sphereId);
 
-    // Back возвращает к колесу, Forward открывает сферу снова
+    // Back возвращает к спирали, Forward открывает созвездие снова
     await page.goBack();
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
-    await expect(wheelRoot(page)).toBeVisible();
+    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
+    await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     expect((await hashParams(page)).sphere).toBeUndefined();
 
     await page.goForward();
     await expect(page.getByTestId('sphere-panel')).toBeVisible();
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     expect((await hashParams(page)).sphere).toBe(sphereId);
 
     // прямой заход по ссылке в новой вкладке того же профиля открывает сферу и цель
@@ -78,7 +82,8 @@ test.describe('Веб-портал: deep links и история браузер�
     await expectHeading(direct, 'Галактика');
     const directPanel = direct.getByTestId('sphere-panel');
     await expect(directPanel).toBeVisible();
-    await expect(directPanel).toContainText('Карьера');
+    await expect(directPanel).toContainText('Карьера и финансы');
+    await expect(direct.getByTestId('constellation-root-star')).toBeVisible();
     const directGoal = goalItem(direct, 'Цель deep link QA');
     await expect(directGoal).toBeVisible();
     await expect(directGoal).toHaveAttribute('data-selected', 'true');
@@ -91,21 +96,24 @@ test.describe('Веб-портал: deep links и история браузер�
     await direct.close();
 
     // Back с прямого захода без предыдущей записи не ломает приложение (необязательный шаг)
-    // невалидные id: колесо без падения, URL очищается до #/galaxy
+    // невалидные id: спираль без падения, URL очищается до #/galaxy
     await page.goto('/#/galaxy?sphere=no-such-sphere&goal=no-such-goal');
     await waitForAppReady(page);
     await expectNoFatalError(page);
     await expectHeading(page, 'Галактика');
     await expect(wheelRoot(page)).toBeVisible();
+    await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
+    await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect.poll(async () => await hashParams(page)).toEqual({});
 
-    // валидная сфера + невалидная цель: сфера открывается, goal отбрасывается, без падения
+    // валидная сфера + невалидная цель: созвездие открывается, goal отбрасывается, без падения
     await page.goto(`/#/galaxy?sphere=${sphereId}&goal=no-such-goal`);
     await waitForAppReady(page);
     await expectNoFatalError(page);
     await expect(page.getByTestId('sphere-panel')).toBeVisible();
-    await expect(page.getByTestId('sphere-panel')).toContainText('Карьера');
+    await expect(page.getByTestId('sphere-panel')).toContainText('Карьера и финансы');
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     await expect(goalItem(page, 'Цель deep link QA')).toHaveAttribute('data-selected', 'false');
     await expect.poll(async () => (await hashParams(page)).goal).toBeUndefined();
     expect((await hashParams(page)).sphere).toBe(sphereId);

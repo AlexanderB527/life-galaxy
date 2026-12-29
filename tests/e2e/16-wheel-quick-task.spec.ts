@@ -17,13 +17,13 @@ import {
   screenshot,
   selectMatching,
   taskItem,
+  constellation,
   todayKey,
   wheelRoot,
-  wheelSegment,
 } from './helpers';
 
-test.describe('v1.3: колесо — быстрая постановка задачи', () => {
-  test('сектор → «Поставить задачу» → задача без цели привязана к сфере, видна в «Сегодня»; reload', async ({ page }, testInfo) => {
+test.describe('v1.5: быстрая постановка задачи из галактики', () => {
+  test('созвездие → «Поставить задачу» → задача без цели привязана к сфере, видна в «Сегодня»; reload', async ({ page }, testInfo) => {
     await openApp(page);
     await expectNoFatalError(page);
     await expectHeading(page, 'Галактика');
@@ -35,13 +35,14 @@ test.describe('v1.3: колесо — быстрая постановка зад
     expect(healthRow, 'Здоровье stored').toBeTruthy();
     const healthId = String(healthRow!.id);
 
-    // выбираем сектор «Здоровье» клавиатурой
-    const health = wheelSegment(page, 'Здоровье');
+    // выбираем созвездие «Здоровье» клавиатурой (зум + панель сферы)
+    const health = constellation(page, 'Здоровье');
     await health.focus();
     await page.keyboard.press('Enter');
     await expect(health).toHaveAttribute('aria-pressed', 'true');
     const panel = page.getByTestId('sphere-panel');
     await expect(panel).toBeVisible();
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
     await expect(wheelRoot(page)).toBeVisible();
 
     // открываем форму быстрой задачи (клавиатурой)
@@ -109,7 +110,7 @@ test.describe('v1.3: колесо — быстрая постановка зад
     }
     await openTab(panel, 'Задачи');
     await expect(panel).toContainText('Задача из колеса QA');
-    await screenshot(page, testInfo, 'wheel-quick-task-saved');
+    await screenshot(page, testInfo, 'spiral-quick-task-saved');
 
     // задача видна в «Сегодня» на выбранной дате и привязана к сфере
     await clickNav(page, 'Сегодня', 'today');
@@ -118,7 +119,7 @@ test.describe('v1.3: колесо — быстрая постановка зад
     await expect(todayTask).toBeVisible();
     await expect(todayTask).toContainText('Здоровье');
     await expect(todayTask).not.toContainText(/NaN|undefined/);
-    await screenshot(page, testInfo, 'wheel-quick-task-today');
+    await screenshot(page, testInfo, 'spiral-quick-task-today');
 
     // reload сохраняет задачу и привязку к сфере
     await reloadApp(page);
@@ -144,7 +145,7 @@ test.describe('v1.3: колесо — быстрая постановка зад
       horizon: 'Год',
     });
     // цель выбранной сферы «Финансы»
-    const financePanel = await openSphereGoals(page, 'Финансы');
+    const financePanel = await openSphereGoals(page, 'Карьера и финансы');
     await createGoalInPanel(page, financePanel, {
       title: 'Цель для задачи из колеса QA',
       metric: 'numeric',
@@ -156,18 +157,20 @@ test.describe('v1.3: колесо — быстрая постановка зад
 
     const spheres = await readStore(page, 'spheres');
     const goals = await readStore(page, 'goals');
-    const financeId = String(spheres.find((row) => row.name === 'Финансы')?.id ?? '');
+    const financeId = String(spheres.find((row) => row.name === 'Карьера и финансы')?.id ?? '');
     const goalId = String(goals.find((row) => row.title === 'Цель для задачи из колеса QA')?.id ?? '');
     expect(financeId).not.toBe('');
     expect(goalId).not.toBe('');
 
-    // чистое колесо по умолчанию
+    // чистая спиральная галактика по умолчанию
     await openRoute(page, 'galaxy');
     await expect(wheelRoot(page)).toBeVisible();
-    await wheelSegment(page, 'Финансы').click();
-    await expect(wheelSegment(page, 'Финансы')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
+    await constellation(page, 'Карьера и финансы').click();
+    await expect(constellation(page, 'Карьера и финансы')).toHaveAttribute('aria-pressed', 'true');
     const panel = page.getByTestId('sphere-panel');
     await expect(panel).toBeVisible();
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
 
     await page.getByTestId('wheel-task-add').click();
     const form = page.getByTestId('quick-task-form');
@@ -181,7 +184,7 @@ test.describe('v1.3: колесо — быстрая постановка зад
     await byLabel(form, 'Название задачи').fill('Задача из колеса с целью QA');
     await byLabel(form, 'Дата').fill('2026-12-16');
     await selectMatching(goalSelect, /Цель для задачи из колеса QA/);
-    await screenshot(page, testInfo, 'wheel-quick-task-form');
+    await screenshot(page, testInfo, 'spiral-quick-task-form');
     await form.getByRole('button', { name: /^Добавить задачу$/ }).click();
 
     await expect
@@ -202,14 +205,14 @@ test.describe('v1.3: колесо — быстрая постановка зад
     await page.getByTestId('today-date').fill('2026-12-16');
     const goalTask = taskItem(page, 'Задача из колеса с целью QA');
     await expect(goalTask).toBeVisible();
-    await expect(goalTask).toContainText('Финансы');
+    await expect(goalTask).toContainText('Карьера и финансы');
     await expect(goalTask).toContainText('Цель для задачи из колеса QA');
 
     // reload сохраняет задачу, сферу и цель
     await reloadApp(page);
     await expectNoFatalError(page);
     await page.getByTestId('today-date').fill('2026-12-16');
-    await expect(taskItem(page, 'Задача из колеса с целью QA')).toContainText('Финансы');
+    await expect(taskItem(page, 'Задача из колеса с целью QA')).toContainText('Карьера и финансы');
     await expect(taskItem(page, 'Задача из колеса с целью QA')).toContainText('Цель для задачи из колеса QA');
 
     // задача, созданная в «Сегодня» с выбранной целью, получает sphereId цели
@@ -229,6 +232,6 @@ test.describe('v1.3: колесо — быстрая постановка зад
         { timeout: 10_000 },
       )
       .toEqual({ sphereId: financeId, goalId });
-    await expect(taskItem(page, 'Задача из Сегодня с целью QA')).toContainText('Финансы');
+    await expect(taskItem(page, 'Задача из Сегодня с целью QA')).toContainText('Карьера и финансы');
   });
 });

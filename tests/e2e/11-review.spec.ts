@@ -31,7 +31,7 @@ test.describe('Итоги: квартальный обзор', () => {
     await expectNoFatalError(page);
 
     // цель с измерением 25 из 100 → 25%
-    const panel = await openSphereGoals(page, 'Карьера');
+    const panel = await openSphereGoals(page, 'Карьера и финансы');
     await createGoalInPanel(page, panel, {
       title: 'Квартальная цель итогов QA',
       metric: 'numeric',

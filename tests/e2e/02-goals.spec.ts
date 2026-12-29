@@ -22,7 +22,7 @@ test.describe('AC2: иерархия целей и валидация', () => {
   test('годовая → квартальная → месячная → недельная цель и дневная задача', async ({ page }) => {
     await openApp(page);
     await expectNoFatalError(page);
-    const panel = await openSphereGoals(page, 'Карьера');
+    const panel = await openSphereGoals(page, 'Карьера и финансы');
 
     await createGoalInPanel(page, panel, {
       title: 'Годовая цель QA',

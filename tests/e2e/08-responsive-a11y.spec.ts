@@ -11,8 +11,8 @@ import {
   openSphere,
   screenshot,
   visibleDialog,
+  constellation,
   wheelRoot,
-  wheelSegment,
   type RouteName,
 } from './helpers';
 
@@ -57,17 +57,20 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
     await page.goto('/#/galaxy');
     await expectHeading(page, 'Галактика');
     await expect(wheelRoot(page)).toBeVisible();
+    await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
     await expect(page.locator('main aside')).toHaveCount(0);
-    await expectNoHorizontalOverflow(page, 'wheel');
-    // колесо + открытая панель сферы (без сайдбара)
-    await wheelSegment(page, 'Здоровье').click();
+    await expectNoHorizontalOverflow(page, 'spiral galaxy');
+    // спираль + зум созвездия + открытая панель сферы (без сайдбара)
+    await constellation(page, 'Здоровье').click();
     const wheelPanel = page.getByTestId('sphere-panel');
     await expect(wheelPanel).toBeVisible();
-    await expectNoHorizontalOverflow(page, 'wheel with panel');
+    await expect(page.getByTestId('constellation-root-star')).toBeVisible();
+    await expect(page.getByTestId('constellation-empty-hint')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'zoomed constellation with panel');
     await page.getByTestId('sphere-back').click();
-    await expect(wheelPanel).toBeHidden();
+    await expect(wheelPanel).toHaveCount(0);
     // список (отдельный вид) + панель сферы
-    const panel = await openSphere(page, 'Карьера');
+    const panel = await openSphere(page, 'Карьера и финансы');
     await expect(panel).toBeVisible();
     await expectNoHorizontalOverflow(page, 'sphere panel list view');
     await page.getByTestId('sphere-back').click();
@@ -85,7 +88,7 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
       'main [role="tab"]',
       'main a.lg-btn',
       'main input[type="submit"]',
-      '[data-testid="wheel-segment"]',
+      '[data-testid="constellation"]',
     ];
     for (const route of Object.keys(ROUTE_HEADINGS) as RouteName[]) {
       await page.goto(`/#/${route}`);
@@ -177,7 +180,7 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
     // Escape закрывает диалог
     await page.goto('/#/galaxy');
     await expectHeading(page, 'Галактика');
-    const panel = await openSphere(page, 'Карьера');
+    const panel = await openSphere(page, 'Карьера и финансы');
     const goalsTab = panel.getByRole('tab', { name: 'Цели', exact: true });
     if ((await goalsTab.count()) > 0) await goalsTab.click();
     await panel.getByRole('button', { name: /Создать цель|Добавить цель/ }).first().click();
@@ -194,7 +197,7 @@ test.describe('AC8: desktop+mobile навигация, overflow, клавиат�
     const matches = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     expect(matches).toBe(true);
 
-    const panel = await openSphere(page, 'Карьера');
+    const panel = await openSphere(page, 'Карьера и финансы');
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('tab', { name: 'Цели', exact: true })).toBeVisible();
 

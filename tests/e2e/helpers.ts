@@ -302,9 +302,9 @@ export function wheelRoot(page: Page): Locator {
   return page.locator('[data-testid="wheel"], [data-testid="galaxy-map"]').first();
 }
 
-/** Wheel sector button (v1.3): data-testid="wheel-segment" with aria-label "Сфера: <name>". */
-export function wheelSegment(page: Page, name: string): Locator {
-  return page.locator(`[data-testid="wheel-segment"][aria-label="Сфера: ${name}"]`);
+/** Spiral galaxy constellation button (v1.4): data-testid="constellation" with aria-label "Сфера: <name>". */
+export function constellation(page: Page, name: string): Locator {
+  return page.locator(`[data-testid="constellation"][aria-label="Сфера: ${name}"]`);
 }
 
 export async function createSphere(page: Page, name: string, description = ''): Promise<void> {
