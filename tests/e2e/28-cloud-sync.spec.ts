@@ -7,6 +7,7 @@ test('два браузерных профиля получают общий п�
   let revision = 0;
   try {
     for (const context of contexts) {
+      await context.addInitScript(() => { Reflect.deleteProperty(AbortSignal, 'timeout'); });
       await context.route('https://*.apigw.yandexcloud.net/api/sync', async route => {
         if (route.request().method() === 'GET') return route.fulfill({ json: remote ?? null });
         const body = route.request().postDataJSON();

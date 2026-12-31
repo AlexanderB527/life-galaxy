@@ -16,16 +16,22 @@ export function saveCloudKey(value: string) {
 }
 
 export async function cloudRequest(key: string, route: string, body?: unknown) {
-  const response = await fetch(CLOUD_ORIGIN + route, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: 'Bearer ' + key, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15_000),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result?.error ?? 'Сервис Life Galaxy недоступен.');
-  return result;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(CLOUD_ORIGIN + route, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Authorization: 'Bearer ' + key, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result?.error ?? 'Сервис Life Galaxy недоступен.');
+    return result;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 type SyncState = { revision: string; fingerprint: string };
