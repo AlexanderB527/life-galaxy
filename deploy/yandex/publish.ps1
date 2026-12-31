@@ -31,4 +31,4 @@ if ($code) {
   $output | ForEach-Object { "$_".Replace($access,'[redacted]').Replace($worker,'[redacted]') }
   exit $code
 }
-($output | ConvertFrom-Json) | Select-Object id,status
+Write-Output 'Life Galaxy function deployed.'
