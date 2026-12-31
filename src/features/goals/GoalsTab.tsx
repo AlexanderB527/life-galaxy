@@ -74,7 +74,10 @@ export function GoalsTab({ sphere, goalId = null, onSelectGoal }: GoalsTabProps)
           sphereColor={sphere.color}
           isSelected={goal.id === goalId}
           onSelectGoal={onSelectGoal}
-          onEdit={(target) => setFormState({ goal: target })}
+          onEdit={(target) => {
+            onSelectGoal?.(target.id);
+            setFormState({ goal: target });
+          }}
           onDelete={(target) => setDeleteTarget(target)}
         />
         {kids.length > 0 && (

@@ -1,4 +1,4 @@
-import { isDateInRange, isValidDateKey } from './dates';
+import { addDays, eachDateInRange, isDateInRange, isValidDateKey, parseDateKey } from './dates';
 import type { DateRange } from './dates';
 import { newId, nowIso } from './ids';
 import type { DateKey, Goal, ID, ISODateTime, Sphere, Task, TaskStatus } from './types';
@@ -9,6 +9,38 @@ export interface TaskStats {
   cancelled: number;
   active: number;
   percent: number | null;
+}
+
+export function isReminderTime(time: unknown): time is string {
+  return typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
+export function taskReminderAt(task: Task): number | null {
+  if (task.status !== 'planned' || !isReminderTime(task.reminderTime)) return null;
+  const [hours, minutes] = task.reminderTime.split(':').map(Number);
+  const localDate = parseDateKey(task.date);
+  localDate.setHours(hours, minutes);
+  return localDate.getTime();
+}
+
+export function createRoutineTasks(task: Task, end: DateKey, weekdays: readonly number[] = []): Task[] {
+  const maxEnd = addDays(task.date, 365);
+  if (!isValidDateKey(end) || end < task.date || (isValidDateKey(maxEnd) && end > maxEnd)) {
+    throw new Error('Дата окончания серии должна быть в пределах 366 дней от начала.');
+  }
+  if (weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
+    throw new Error('Выберите корректные дни недели.');
+  }
+  const dates = eachDateInRange({ start: task.date, end }).filter(
+    (date) => weekdays.length === 0 || weekdays.includes(parseDateKey(date).getDay()),
+  );
+  if (dates.length === 0) throw new Error('В выбранном периоде нет подходящих дней недели.');
+  return dates.map((date, index) => ({
+    ...task,
+    id: index === 0 ? task.id : newId(),
+    routineId: task.id,
+    date,
+  }));
 }
 
 export function validateTask(task: Task, goals: Goal[], spheres?: Sphere[]): string[] {
@@ -28,6 +60,9 @@ export function validateTask(task: Task, goals: Goal[], spheres?: Sphere[]): str
     } else if (spheres && !spheres.some((sphere) => sphere.id === task.sphereId)) {
       errors.push('Привязанная к задаче сфера не найдена');
     }
+  }
+  if (task.reminderTime !== undefined && !isReminderTime(task.reminderTime)) {
+    errors.push('Укажите время напоминания в формате ЧЧ:ММ');
   }
   if (task.status !== 'planned' && task.status !== 'done' && task.status !== 'cancelled') {
     errors.push('Некорректный статус задачи');

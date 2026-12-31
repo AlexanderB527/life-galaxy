@@ -21,7 +21,7 @@ function fail(error: unknown): ToolResult {
 }
 
 const horizonSchema = z.enum(['global', 'year', 'quarter', 'month', 'week', 'day']);
-const goalStatusSchema = z.enum(['active', 'completed', 'archived']);
+const goalStatusSchema = z.enum(['active', 'completed', 'archived', 'reserve']);
 const goalMetricSchema = z.enum(['numeric', 'stages']);
 const directionSchema = z.enum(['increase', 'decrease']);
 const taskStatusSchema = z.enum(['planned', 'done', 'cancelled']);
@@ -259,7 +259,7 @@ export function createAgentServer(store: FileStore): McpServer {
     'import_state',
     {
       description:
-        'Импортировать состояние целиком из JSON бэкапа (format=life-galaxy-backup, schemaVersion=1, data). Принимает объект бэкапа напрямую или {backup}. Ошибка валидации не меняет файл.',
+        'Импортировать состояние целиком из JSON бэкапа (format=life-galaxy-backup, schemaVersion=1 или 2, data). Принимает объект бэкапа напрямую или {backup}. Ошибка валидации не меняет файл.',
       inputSchema: z
         .object({
           backup: z.unknown().optional(),

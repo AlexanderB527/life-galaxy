@@ -21,10 +21,16 @@ export function classifyAgentFileContent(text: string): AgentFileContent {
       errors: validation.errors.length > 0 ? validation.errors : ['Файл не является резервной копией Life Galaxy'],
     };
   }
+  if (validation.backup.schemaVersion === 2) {
+    return { kind: 'invalid', errors: ['Для файла с обзорами используйте явный импорт JSON.'] };
+  }
   return { kind: 'valid', backup: validation.backup, raw };
 }
 
 export function serializeBackupForAgent(backup: Backup): string {
+  if (backup.schemaVersion === 2) {
+    throw new Error('Для данных с сохранёнными обзорами используйте явный импорт и экспорт JSON.');
+  }
   return JSON.stringify(backup, null, 2);
 }
 

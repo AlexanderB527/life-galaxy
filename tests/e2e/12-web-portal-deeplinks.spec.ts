@@ -89,7 +89,7 @@ test.describe('Веб-портал: deep links и история браузер�
     await expect(directStar).toHaveAttribute('data-selected', 'true');
     await expect(directStar).toHaveAttribute('aria-pressed', 'true');
     const directMapStar = direct.locator(`[data-testid="constellation-star"][data-goal-id="${goalId}"]`);
-    await expect(directMapStar).toHaveAttribute('data-selected', 'true');
+    await expect(directMapStar).toHaveCount(0);
     // deep link не открывает форму цели автоматически; постоянной панели/popover нет
     await expect(direct.getByTestId('goal-form')).toHaveCount(0);
     await expect(direct.getByTestId('goal-popover')).toHaveCount(0);
@@ -225,4 +225,87 @@ test.describe('Веб-портал: deep links и история браузер�
 
     expect(pageErrors, 'no page errors on today deep links').toEqual([]);
   });
+});
+
+
+test('сохраняет сферу, цель и фокус между картой, списком и карточкой', async ({ page }, testInfo) => {
+  await openApp(page);
+  const title = 'Цель для возврата фокуса';
+  const sphereName = 'Здоровье';
+  const panel = await openSphereGoals(page, sphereName);
+  await createGoalInPanel(page, panel, {
+    title,
+    metric: 'stages',
+    horizon: 'Квартал',
+    stages: ['Проверить переходы'],
+  });
+  const goal = (await readStore(page, 'goals')).find((record) => record.title === title)!;
+  const sphereId = String(goal.sphereId);
+  const goalId = String(goal.id);
+  const expected = { sphere: sphereId, goal: goalId };
+  const views = page.getByRole('group', { name: 'Вид галактики' });
+  const mapView = views.getByRole('button', { name: 'Галактика', exact: true });
+  const listView = views.getByRole('button', { name: 'Список', exact: true });
+  const card = page.getByTestId('goal-form');
+  const star = page.locator(`[data-testid="goal-star"][data-goal-id="${goalId}"]`);
+  const mapStar = page.locator(`[data-testid="constellation-star"][data-goal-id="${goalId}"]`);
+  const listGoal = page.getByRole('button', { name: title, exact: true });
+  const mobile = testInfo.project.name.includes('mobile');
+
+  await openRoute(page, 'galaxy');
+  if (mobile) {
+    await mapStar.tap();
+  } else {
+    await mapStar.focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(card).toBeVisible();
+  expect(await hashParams(page)).toEqual(expected);
+  if (mobile) {
+    await card.getByRole('button', { name: 'Отмена', exact: true }).tap();
+  } else {
+    await page.keyboard.press('Escape');
+  }
+  await expect(card).toBeHidden();
+  await expect(star).toBeFocused();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+
+  await listView.click();
+  const sphereRow = page.getByTestId('sphere-list-item').filter({ hasText: sphereName });
+  await expect(sphereRow).toHaveAttribute('aria-current', 'true');
+  await expect(listGoal).toBeFocused();
+  await expect(listGoal).toHaveAttribute('aria-current', 'true');
+  await sphereRow.click();
+  expect(await hashParams(page)).toEqual(expected);
+
+  if (mobile) await listGoal.tap();
+  else {
+    await listGoal.focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(listGoal).toBeFocused();
+
+  await mapView.click();
+  await expect(star).toBeFocused();
+  await page.goBack();
+  await expect(listGoal).toBeFocused();
+  expect(await hashParams(page)).toEqual(expected);
+  await page.goForward();
+  await expect(star).toBeFocused();
+  expect(await hashParams(page)).toEqual(expected);
+
+  await star.click();
+  await card.getByRole('link', { name: 'Запланировать действие' }).click();
+  await expectHeading(page, 'Сегодня');
+  await page.goBack();
+  await expect(star).toBeFocused();
+  expect(await hashParams(page)).toEqual(expected);
+
+  await page.getByTestId('sphere-back').click();
+  await expect(constellation(page, sphereName)).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
 });

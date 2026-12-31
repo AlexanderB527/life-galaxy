@@ -73,7 +73,7 @@ const USAGE = `Life Galaxy agent CLI
   overview [--date YYYY-MM-DD]
   get
   spheres list
-  goals list [--sphere <id|имя>] [--status active|completed|archived]
+  goals list [--sphere <id|имя>] [--status active|completed|archived|reserve]
   goals add --title T (--sphere <id|имя> | --sphere-id ID) [--parent ID] [--horizon H]
             [--metric-type numeric|stages] [--baseline N --target N] [--direction increase|decrease]
             [--unit U] [--start-date YYYY-MM-DD] [--target-date YYYY-MM-DD] [--status S]

@@ -5,6 +5,7 @@ import { saveBackupJson } from '../../native/backupFiles';
 import { getBrowserStorageInfo, requestPersistentStorage } from '../../persistence/browserStorage';
 import { UpdatePanel } from '../updates/UpdatePanel';
 import { AiAgentsSection } from './AiAgentsSection';
+import { DotGoalsImport } from './DotGoalsImport';
 import { APP_VERSION } from '../updates/version';
 import '../today/daily-ui.css';
 
@@ -273,6 +274,7 @@ export function SettingsPage() {
         ['привычек', pending.backup.data.habits.length],
         ['дней привычек', pending.backup.data.habitDays.length],
         ['заметок', pending.backup.data.notes.length],
+        ['обзоров', pending.backup.data.reviews?.length ?? 0],
       ]
     : [];
 
@@ -390,6 +392,7 @@ export function SettingsPage() {
       </section>
 
       <AiAgentsSection />
+      <DotGoalsImport />
 
       <section className="lg-card daily-stack" data-testid="web-portal-info" aria-labelledby="web-portal-title">
         <h2 id="web-portal-title">Веб-портал в браузере</h2>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   HORIZON_LABELS,
-  computeGoalProgress,
+  explainGoalProgress,
   nowIso,
   type Goal,
   type GoalStatus,
@@ -10,6 +10,8 @@ import { useData } from '../../app/store';
 import { GoalMeasurements } from '../measurements/GoalMeasurements';
 import { buildGalaxyHash } from '../galaxy/hash';
 import { copyText } from '../galaxy/clipboard';
+import { GoalProgressDetails } from './GoalProgressDetails';
+import { StageList } from './StageList';
 
 interface GoalCardProps {
   goal: Goal;
@@ -24,70 +26,11 @@ const STATUS_LABELS: Record<GoalStatus, string> = {
   active: 'Активна',
   completed: 'Завершена',
   archived: 'В архиве',
+  reserve: 'В резерве',
 };
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function StageList({ goal }: { goal: Goal }) {
-  const { saveItem } = useData();
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  async function toggleStage(stageId: string) {
-    const stage = goal.stages.find((item) => item.id === stageId);
-    if (!stage) return;
-    const nextValue = !(pending[stageId] ?? stage.completed);
-    setPending((prev) => ({ ...prev, [stageId]: nextValue }));
-    setError(null);
-    const nextStages = goal.stages.map((item) =>
-      item.id === stageId ? { ...item, completed: nextValue } : item,
-    );
-    try {
-      await saveItem('goals', { ...goal, stages: nextStages, updatedAt: nowIso() });
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setPending((prev) => {
-        const next = { ...prev };
-        delete next[stageId];
-        return next;
-      });
-    }
-  }
-
-  if (goal.stages.length === 0) {
-    return <p className="lg-muted lg-small">Этапы не добавлены.</p>;
-  }
-
-  return (
-    <div className="goal-stages">
-      {error && (
-        <p role="alert" className="lg-error">
-          {error}
-        </p>
-      )}
-      {goal.stages.map((stage) => {
-        const checked = pending[stage.id] ?? stage.completed;
-        return (
-          <div key={stage.id} data-testid="stage-row" className="goal-stage-row">
-            <label className="goal-stage-label">
-              <input
-                type="checkbox"
-                checked={checked}
-                aria-label={stage.title}
-                onChange={() => {
-                  void toggleStage(stage.id);
-                }}
-              />
-              <span className={checked ? 'goal-stage-done' : undefined}>{stage.title}</span>
-            </label>
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 export function GoalCard({
@@ -111,11 +54,7 @@ export function GoalCard({
   function handleToggleDetails() {
     const next = !detailsOpen;
     setDetailsOpen(next);
-    if (next) {
-      if (!isSelected) onSelectGoal?.(goal.id);
-    } else if (isSelected) {
-      onSelectGoal?.(null);
-    }
+    if (next && !isSelected) onSelectGoal?.(goal.id);
   }
 
   // Clicking the card body selects the goal so its id appears in the deep link;
@@ -134,7 +73,7 @@ export function GoalCard({
     setLinkMessage(copied ? 'Ссылка на цель скопирована' : 'Ссылка на цель в адресной строке');
   }
 
-  const progress = computeGoalProgress(goal, data?.measurements ?? []);
+  const { progress, basis } = explainGoalProgress(goal, data?.measurements ?? []);
   const progressText = progress ? `${Math.round(progress.percent)}%` : 'нет данных';
   const progressWidth = progress ? Math.round(progress.percent) : 0;
   const overachieved = progress?.overachieved === true;
@@ -164,7 +103,7 @@ export function GoalCard({
           <div className="goal-badges">
             <span className="lg-badge">{HORIZON_LABELS[goal.horizon]}</span>
             {goal.status !== 'active' && (
-              <span className="lg-badge">{STATUS_LABELS[goal.status]}</span>
+              <span className="lg-badge">{goal.status === 'completed' && goal.achievement ? 'Достигнута' : STATUS_LABELS[goal.status]}</span>
             )}
             {goal.metricType === 'stages' && <span className="lg-badge">Этапы</span>}
           </div>
@@ -209,6 +148,11 @@ export function GoalCard({
       )}
 
       <div className="goal-actions">
+        {goal.status === 'active' && (
+          <a className="lg-btn lg-btn-sm" href={`#/today?goal=${encodeURIComponent(goal.id)}`}>
+            Запланировать действие
+          </a>
+        )}
         <button
           type="button"
           className="lg-btn lg-btn-sm"
@@ -259,6 +203,7 @@ export function GoalCard({
 
       {detailsOpen && (
         <div data-testid="goal-details" id={detailsId} className="goal-details">
+          <GoalProgressDetails goal={goal} progress={progress} basis={basis} />
           {goal.description && <p className="goal-description">{goal.description}</p>}
           {goal.reason && (
             <p className="goal-detail-line">

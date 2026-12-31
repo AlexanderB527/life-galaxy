@@ -114,6 +114,7 @@ export function eachDateInRange(range: DateRange): DateKey[] {
   let current = range.start;
   while (current <= range.end) {
     result.push(current);
+    if (current === range.end) break;
     const next = addDays(current, 1);
     if (next <= current) break; // safety guard against unexpected date anomalies
     current = next;

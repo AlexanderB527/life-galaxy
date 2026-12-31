@@ -1,5 +1,6 @@
-import { isValidDateKey } from './dates';
+import { getQuarterRange, isValidDateKey } from './dates';
 import { nowIso } from './ids';
+import { isReminderTime } from './tasks';
 import { BACKUP_FORMAT, SCHEMA_VERSION } from './types';
 import type {
   Backup,
@@ -27,7 +28,7 @@ export function createEmptyData(): DataSnapshot {
 export function createBackup(data: DataSnapshot, exportedAt?: ISODateTime): Backup {
   return {
     format: BACKUP_FORMAT,
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: data.reviews?.length ? 2 : SCHEMA_VERSION,
     exportedAt: exportedAt ?? nowIso(),
     data: JSON.parse(JSON.stringify(data)) as DataSnapshot,
   };
@@ -157,8 +158,8 @@ export function validateBackup(raw: unknown): BackupValidation {
   if (raw.format !== BACKUP_FORMAT) {
     add(`Неверный формат бэкапа: ожидается «${BACKUP_FORMAT}»`);
   }
-  if (raw.schemaVersion !== SCHEMA_VERSION) {
-    add(`Неподдерживаемая версия схемы бэкапа: ожидается ${SCHEMA_VERSION}`);
+  if (raw.schemaVersion !== SCHEMA_VERSION && raw.schemaVersion !== 2) {
+    add(`Неподдерживаемая версия схемы бэкапа: ожидается 1 или 2`);
   }
   if (typeof raw.exportedAt !== 'string') {
     add('Поле «exportedAt» должно быть строкой');
@@ -177,6 +178,37 @@ export function validateBackup(raw: unknown): BackupValidation {
     }
   }
   if (!arraysOk) return { ok: false, errors };
+
+  if (raw.schemaVersion === 2 || data.reviews !== undefined) {
+    if (!Array.isArray(data.reviews) || (raw.schemaVersion === 1 && data.reviews.length > 0)) {
+      add('Коллекция обзоров должна быть массивом, для сохранённых обзоров требуется версия 2');
+    } else {
+      const reviewIds = new Set<string>();
+      data.reviews.forEach((review, index) => {
+        const label = `Обзор #${index + 1}`;
+        if (!isRecord(review)) {
+          add(`${label}: должен быть объектом`);
+          return;
+        }
+        const id = expectString(review, 'id', label, add, true);
+        if (id !== null) {
+          if (reviewIds.has(id)) add(`${label}: дублирующийся идентификатор`);
+          reviewIds.add(id);
+        }
+        const start = expectDateKey(review, 'periodStart', label, add);
+        const asOf = expectDateKey(review, 'asOf', label, add);
+        if (start && asOf && (asOf < start || asOf > getQuarterRange(start).end ||
+            start !== getQuarterRange(start).start)) {
+          add(`${label}: дата среза должна входить в указанный квартал`);
+        }
+        expectString(review, 'createdAt', label, add, true);
+        expectString(review, 'conclusion', label, add, true);
+        if (!Array.isArray(review.facts) || !review.facts.every(isNonEmptyString)) {
+          add(`${label}: факты должны быть массивом непустых строк`);
+        }
+      });
+    }
+  }
 
   // Spheres
   const sphereIds = new Set<string>();
@@ -251,7 +283,21 @@ export function validateBackup(raw: unknown): BackupValidation {
         expectBoolean(stage, 'completed', stageLabel, add);
       });
     }
-    expectEnum(item, 'status', ['active', 'completed', 'archived'] as const, label, add);
+    expectEnum(item, 'status', ['active', 'completed', 'archived', 'reserve'] as const, label, add);
+    if (item.achievement !== undefined) {
+      if (!isRecord(item.achievement)) {
+        add(`${label}: подтверждение достижения должно быть объектом`);
+      } else {
+        const confirmedAt = expectString(item.achievement, 'confirmedAt', label, add, true);
+        if (confirmedAt !== null && !Number.isFinite(Date.parse(confirmedAt))) {
+          add(`${label}: дата подтверждения достижения некорректна`);
+        }
+        expectString(item.achievement, 'basis', label, add, true);
+        expectString(item.achievement, 'reason', label, add);
+      }
+    }
+    if (item.dailyPlan !== undefined) expectBoolean(item, 'dailyPlan', label, add);
+    if (item.dailyTaskTitle !== undefined) expectString(item, 'dailyTaskTitle', label, add);
     expectNullableDateKey(item, 'startDate', label, add);
     expectNullableDateKey(item, 'targetDate', label, add);
     expectString(item, 'createdAt', label, add);
@@ -314,6 +360,10 @@ export function validateBackup(raw: unknown): BackupValidation {
     if (item.sphereId !== undefined) {
       const parsedSphereId = expectNullableId(item, 'sphereId', label, add);
       if (typeof parsedSphereId === 'string') sphereId = parsedSphereId;
+    }
+    if (item.routineId !== undefined) expectString(item, 'routineId', label, add, true);
+    if (item.reminderTime !== undefined && !isReminderTime(item.reminderTime)) {
+      add(`${label}: время напоминания должно быть в формате ЧЧ:ММ`);
     }
     expectEnum(item, 'status', TASK_STATUSES, label, add);
     const history = item.history;

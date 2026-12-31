@@ -1,6 +1,22 @@
-import { isValidDateKey } from './dates';
-import { HORIZON_ORDER, SPHERE_COLORS } from './types';
-import type { Goal, ID, Measurement, Sphere } from './types';
+import { getQuarterRange, isValidDateKey } from './dates';
+import { SPHERE_COLORS } from './types';
+import type { DateKey, Goal, ID, Measurement, Sphere } from './types';
+
+export function plannedGoalStart(goal: Pick<Goal, 'startDate' | 'targetDate' | 'horizon'>): DateKey | null {
+  if (goal.startDate) return goal.startDate;
+  return goal.horizon === 'quarter' && goal.targetDate && isValidDateKey(goal.targetDate)
+    ? getQuarterRange(goal.targetDate).start : null;
+}
+
+export function isGoalScheduled(goal: Goal, today: DateKey): boolean {
+  const start = plannedGoalStart(goal);
+  return goal.status === 'active' && start !== null && start > today;
+}
+
+export function isGoalOnArm(goal: Goal, today: DateKey): boolean {
+  return goal.status === 'reserve' || (goal.dailyPlan === true && goal.status === 'completed') ||
+    isGoalScheduled(goal, today);
+}
 
 export interface GoalProgress {
   percent: number;
@@ -54,12 +70,7 @@ export function validateGoal(goal: Goal, allGoals: Goal[]): string[] {
         if (hasCycle) {
           errors.push('Обнаружен цикл в иерархии целей');
         }
-        if (HORIZON_ORDER[goal.horizon] <= HORIZON_ORDER[parent.horizon]) {
-          errors.push('Горизонт дочерней цели должен быть строго меньше горизонта родительской');
-        }
-        if (parent.targetDate && goal.targetDate && goal.targetDate > parent.targetDate) {
-          errors.push('Срок дочерней цели не может быть позже срока родительской');
-        }
+
       }
     }
   }
@@ -182,6 +193,35 @@ export function computeGoalProgress(goal: Goal, measurements: Measurement[]): Go
     return computeStagesProgress(goal);
   }
   return null;
+}
+
+export function explainGoalProgress(goal: Goal, measurements: Measurement[]) {
+  if (goal.metricType === 'stages') {
+    const progress = computeStagesProgress(goal);
+    if (!progress) return { progress, basis: 'Нет данных: добавьте хотя бы один этап.' };
+    const completed = goal.stages.filter((stage) => stage.completed).length;
+    return {
+      progress,
+      basis: `Отмеченные этапы ÷ все этапы × 100%: ${completed} из ${goal.stages.length}.`,
+    };
+  }
+
+  const latest = getLatestMeasurement(goal.id, measurements);
+  const progress = computeNumericProgress(goal, latest);
+  if (!latest) return { progress, basis: 'Нет данных: запишите измерение.' };
+  if (!progress) {
+    return { progress, basis: 'Нет данных: проверьте измерение, начальное и целевое значения.' };
+  }
+  const direction = goal.direction === 'decrease' ? 'Снижение' : 'Рост';
+  const unit = goal.unit ? ` ${goal.unit}` : '';
+  return {
+    progress,
+    basis: `${direction}. Измерение от ${latest.measuredOn}: ${latest.value}${unit}. ` +
+      `Старт: ${goal.baseline}${unit}, цель: ${goal.target}${unit}. ` +
+      `(Измерение − старт) ÷ (цель − старт) × 100%. ` +
+      `На шкале от 0 до 100% с округлением: ${Math.round(progress.percent)}%.` +
+      (progress.overachieved ? ' Целевое значение перевыполнено.' : ''),
+  };
 }
 
 export function nextSphereDefaults(spheres: Sphere[]): { color: string; patternIndex: number } {

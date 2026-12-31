@@ -340,10 +340,8 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
       'data-selected',
       'true',
     );
-    await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`)).toHaveAttribute(
-      'data-selected',
-      'true',
-    );
+    // В приближении остаются только звёзды выбранного созвездия без дубликатов с общей карты.
+    await expect(page.getByTestId('constellation-star')).toHaveCount(0);
     await expect(page.getByTestId('constellation-backdrop')).toHaveCount(1);
     // предзаполненные поля и прогресс
     await expect(byLabel(form, 'Название', 'Название цели')).toHaveValue('Цель прогресса QA');
@@ -384,8 +382,8 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
     await page.keyboard.press('Escape');
     await expect(form).toBeHidden();
 
-    // цель с горизонтом day: кнопки «Создать подцель» у неё нет; форма редактирования открывается
-    await expect(page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${dId}"]`)).toHaveCount(0);
+    // Цель с горизонтом day допускает подцели и открывается для редактирования.
+    await expect(page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${dId}"]`)).toHaveCount(1);
     await expect(page.locator(`[data-testid="goal-add-subgoal"][data-goal-id="${aId}"]`)).toHaveCount(1);
     await page.locator(`[data-testid="goal-star"][data-goal-id="${dId}"]`).click();
     await expect(form).toBeVisible();
@@ -406,10 +404,7 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
       'aria-label',
       'Цель: Цель прогресса QA (ред.)',
     );
-    await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${aId}"]`)).toHaveAttribute(
-      'aria-label',
-      'Цель: Цель прогресса QA (ред.)',
-    );
+    await expect(mapStarA).toHaveCount(0);
     const editedGoal = (await readStore(page, 'goals')).find((row) => row.id === aId);
     expect(editedGoal?.title).toBe('Цель прогресса QA (ред.)');
     expect(editedGoal?.description).toBe('Синтетическое описание цели');
@@ -438,6 +433,8 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
     await expect(byLabel(form, 'Название', 'Название цели')).toHaveValue('');
     await expect(byLabel(form, 'Родитель')).toHaveValue(aId);
     await expect(byLabel(form, 'Горизонт')).toHaveValue('quarter');
+    await byLabel(form, 'Горизонт').selectOption('year');
+    await expect(byLabel(form, 'Родитель')).toHaveValue(aId);
     await expect(form.getByTestId('goal-form-progress')).toContainText('нет данных');
     await expect(form.getByRole('button', { name: 'Создать цель', exact: true })).toBeVisible();
     await screenshot(page, testInfo, 'spiral-goal-form-subgoal');
@@ -450,7 +447,7 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
     expect(sub, 'подцель создана').toBeTruthy();
     const subId = String(sub!.id);
     expect(sub!.parentId).toBe(aId);
-    expect(sub!.horizon).toBe('quarter');
+    expect(sub!.horizon).toBe('year');
     expect(sub!.sphereId).toBe(healthId);
 
     // новая звезда/ветка сразу; hash на подцель; зум пересчитан и все звёзды в bounds
@@ -460,11 +457,8 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
       'data-selected',
       'true',
     );
-    await expect(page.getByTestId('constellation-star')).toHaveCount(4);
-    await expect(page.getByTestId('constellation-branch')).toHaveCount(4);
-    expect(await branchPairs(page, 'constellation-branch')).toEqual(
-      [`${aId}->${subId}`, `root->${aId}`, `root->${cId}`, `root->${dId}`].sort(),
-    );
+    await expect(page.getByTestId('constellation-star')).toHaveCount(0);
+    await expect(page.getByTestId('constellation-branch')).toHaveCount(0);
     await expect(page.getByTestId('goal-branch')).toHaveCount(4);
     expect(await branchPairs(page, 'goal-branch')).toEqual(
       [`${aId}->${subId}`, `root->${aId}`, `root->${cId}`, `root->${dId}`].sort(),
@@ -478,6 +472,10 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
     await expect(page.getByTestId('constellation-root-star')).toHaveCount(0);
     await expect(page.getByTestId('constellation-star')).toHaveCount(4);
     await expect(page.getByTestId('constellation-branch')).toHaveCount(4);
+    await expect(mapStarA).toHaveAttribute('aria-label', 'Цель: Цель прогресса QA (ред.)');
+    expect(await branchPairs(page, 'constellation-branch')).toEqual(
+      [`${aId}->${subId}`, `root->${aId}`, `root->${cId}`, `root->${dId}`].sort(),
+    );
     await expect(page.locator(`[data-testid="constellation-star"][data-goal-id="${subId}"]`)).toBeVisible();
     await expectMapStarsInside(page, 4);
     await expect(page.getByTestId('sphere-panel')).toHaveCount(0);
@@ -494,8 +492,10 @@ test.describe('v1.7/v1.8: звёзды-цели на карте и форма ц
       'data-selected',
       'true',
     );
-    await expect(page.getByTestId('constellation-star')).toHaveCount(4);
-    await expect(page.getByTestId('constellation-branch')).toHaveCount(4);
+    await expect(page.getByTestId('constellation-star')).toHaveCount(0);
+    await expect(page.getByTestId('constellation-branch')).toHaveCount(0);
+    await expect(page.getByTestId('goal-star')).toHaveCount(4);
+    await expect(page.getByTestId('goal-branch')).toHaveCount(4);
     await expectStarsInside(page, 5);
     await expect.poll(async () => (await hashParams(page)).goal).toBe(subId);
     expect(pageErrors, 'no page errors').toEqual([]);

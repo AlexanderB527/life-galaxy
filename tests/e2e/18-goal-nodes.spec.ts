@@ -263,7 +263,7 @@ test.describe('v1.6–v1.8: узлы-цели из звёзд, backdrop созв
     expect(pageErrors, 'no page errors').toEqual([]);
   });
 
-  test('цепочка подцелей через goal-add-subgoal → goal-form: A(quarter)→B(month)→C(week)→D(day), ветки/горизонты/hash/зум, нет кнопки подцели для day, reload', async ({ page }, testInfo) => {
+  test('цепочка подцелей через goal-add-subgoal → goal-form: A(quarter)→B(month)→C(week)→D(day), ветки/горизонты/hash/зум, добавление подцели для day, reload', async ({ page }, testInfo) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
@@ -362,7 +362,7 @@ test.describe('v1.6–v1.8: узлы-цели из звёзд, backdrop созв
     await expectNoHorizontalOverflow(page, 'subgoal chain A-B-C');
     await screenshot(page, testInfo, 'spiral-zoom-subgoal-chain');
 
-    // D: подцель C (day), затем кнопки подцели у D быть не должно
+    // D: подцель C (day)
     await expect(subButton(cId)).toHaveAttribute('aria-label', 'Создать подцель: Подцель C QA');
     await openNodeForm(page, subButton(cId));
     await expect(byLabel(form, 'Родитель')).toHaveValue(cId);
@@ -383,9 +383,9 @@ test.describe('v1.6–v1.8: узлы-цели из звёзд, backdrop созв
       [`${aId}->${bId}`, `${bId}->${cId}`, `${cId}->${dId}`, `root->${aId}`].sort(),
     );
     await expect.poll(async () => (await hashParams(page)).goal).toBe(dId);
-    // для горизонта day подцель недоступна: кнопки нет; остальные 3 кнопки подцелей (A, B, C) + root-add-goal
-    await expect(subButton(dId)).toHaveCount(0);
-    await expect(page.getByTestId('goal-add-subgoal')).toHaveCount(3);
+    // Горизонт day также допускает подцели.
+    await expect(subButton(dId)).toBeVisible();
+    await expect(page.getByTestId('goal-add-subgoal')).toHaveCount(4);
     await expect(rootAdd).toBeVisible();
     await expectAddButtonsAccessibleNoOverlap(page);
     await expectBackdropBehindNodes(page);
@@ -396,7 +396,7 @@ test.describe('v1.6–v1.8: узлы-цели из звёзд, backdrop созв
     await expectNoHorizontalOverflow(page, 'subgoal chain A-B-C-D');
     await screenshot(page, testInfo, 'spiral-zoom-day-chain');
 
-    // reload: цепочка, ветки, выбор и backdrop на месте; форма не открывается; у D кнопки подцели нет
+    // reload: цепочка, ветки, выбор и backdrop на месте; форма не открывается, кнопка подцели доступна
     await reloadApp(page);
     await expectNoFatalError(page);
     await expect(page.getByTestId('spiral-galaxy')).toBeVisible();
@@ -407,7 +407,7 @@ test.describe('v1.6–v1.8: узлы-цели из звёзд, backdrop созв
       [`${aId}->${bId}`, `${bId}->${cId}`, `${cId}->${dId}`, `root->${aId}`].sort(),
     );
     await expect(starD).toHaveAttribute('data-selected', 'true');
-    await expect(subButton(dId)).toHaveCount(0);
+    await expect(subButton(dId)).toBeVisible();
     await expectBackdropBehindNodes(page);
     await expectStarsInside(page, 5);
     await expect.poll(async () => (await hashParams(page)).goal).toBe(dId);

@@ -25,7 +25,7 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 - Sphere form: `Название`, `Описание`.
 - Goal form (`data-testid="goal-form"`): `Название`, `Описание`, `Причина`, `Исходное состояние`, `Целевое состояние`, `Тип метрики`, `Единица измерения`, `Направление`, `Базовое значение`, `Целевое значение`, `Горизонт`, `Родитель`, `Дата начала`, `Целевая дата`, `Статус`.
   - Select labels: metric `Числовая` / `Этапы`; direction `Рост` / `Снижение`; horizon `Глобальная` / `Год` / `Квартал` / `Месяц` / `Неделя` / `День`; parent `Без родителя` + goal titles.
-  - Parent `<select>` offers only parents allowed by `validateGoal` (no self/descendants, horizon strictly higher).
+  - Parent `<select>` offers only parents allowed by `validateGoal` (no self/descendants, independent of horizon).
   - Stage rows in goal form: `data-testid="stage-title-input"`; add button `Добавить этап`.
 - Sphere creation button: `Создать сферу`.
 - Goal creation button: `Создать цель` (or `Добавить цель`).
@@ -134,7 +134,7 @@ match a selector, tell QA so the test (not the contract silently) is updated.
 ## Спиральная галактика и созвездия v1.4 (historical; superseded by v1.5/v1.6: 6 spheres, no callouts, backdrop + node creation)
 
 - **Default Galaxy view = spiral** (`data-testid="galaxy-map"` wrapper + SVG `data-testid="spiral-galaxy"`): star field,
-  glowing core («Моя жизнь / Стратегия»), spiral arms, 8 sphere constellations on the arms. No pie `wheel-segment`
+  glowing core with the «Агент» button («Моя жизнь») opening the planner chat, spiral arms, 6 default sphere constellations on the arms. No pie `wheel-segment`
   elements; no `main aside`/`.galaxy-side`; `data-testid="sphere-list"` hidden/absent in galaxy view. View toggle buttons
   `Галактика` (default, `aria-pressed="true"`) / `Список` (full-page `sphere-list` + `sphere-archived-toggle`; spiral hidden).
 - **Constellations**: `data-testid="constellation"`, `data-sphere-id`, `role="button"`, `aria-label="Сфера: <name>"`,
@@ -194,7 +194,9 @@ match a selector, tell QA so the test (not the contract silently) is updated.
   keyboard focus + Enter/Space, no pairwise overlap on 1440 and 390):
   - `data-testid="root-add-goal"` — `aria-label="Создать цель"` (label «Создать цель»), opens root goal dialog.
   - `data-testid="goal-add-subgoal"` with `data-goal-id="<goalId>"` and `aria-label="Создать подцель: <title>"` next to each goal
-    star; NOT rendered for goals whose horizon is `day` (no further subgoal).
+    star for up to four goals, including horizon `day`. For larger constellations use «+ Подцель» in the goal form.
+  - While zoomed in, only the selected `constellation` and its `goal-star` / `goal-branch` elements remain. The main map's
+    `constellation-star` and `constellation-branch` return on `sphere-back`.
 - **Dialog**: `role="dialog"` + `data-testid="node-goal-form"`; labels `Название` (required, trimmed non-empty) and `Описание`
   (optional); context block `data-testid="node-goal-context"` shows `Сфера`, `Родитель` (title or `корневая цель созвездия`),
   `Горизонт` (`Квартал`/`Месяц`/`Неделя`/`День`); submit button `Создать`, cancel `Отмена`, Escape closes without creation;
@@ -257,14 +259,14 @@ match a selector, tell QA so the test (not the contract silently) is updated.
   save; updates star/forest/map/IndexedDB and closes form) and `Отмена` (closes without change); Escape closes. Validation
   errors `role="alert"`. Clicking another star (after closing form) switches the form content.
 - **Create goal/subgoal from stars**: `root-add-goal` (`aria-label="Создать цель"`) and `goal-add-subgoal` (`data-goal-id`,
-  `aria-label="Создать подцель: <title>"`; absent for horizon `day`) open the same `goal-form` in create mode
+  `aria-label="Создать подцель: <title>"`; available for horizon `day`) open the same `goal-form` in create mode
   (heading `Создать цель`): `Название` empty (required, trim non-empty), `Описание` empty, `Горизонт` prefilled
-  (`quarter` for root; next horizon after parent for subgoal: quarter→month→week→day), `Родитель` prefilled (empty for root,
+  (`quarter` for root; next horizon after parent for subgoal: quarter→month→week→day→day), `Родитель` prefilled (empty for root,
   parent goal id for subgoal), `goal-form-progress` = `нет данных`; submit button `Создать цель`; cancel `Отмена`; Escape
   closes; empty title → `role="alert"`, nothing created. Created goal stores `sphereId`, `parentId` (null or parent id),
   `horizon` (quarter/month/week/day), `metricType='stages'` (empty starter stage rows ignored → `stages=[]`), empty
   dates/baseline/target. On save form closes, new `goal-star`/`constellation-star` and branch appear immediately, hash
-  `?goal=<newId>`, zoom refits; chain to `day` supported; no add-subgoal button for day horizon. Buttons are real `<button>`
+  `?goal=<newId>`, zoom refits; any horizon can be selected without clearing the parent. Subgoals of `day` goals default to `day`. Buttons are real `<button>`
   ≥44px, keyboard operable, do not overlap.
 - **Preserved**: main-map `constellation-star`/`constellation-branch` (real edges only, live updates), hit area ≥44px,
   6 spheres/arms/patterns/backdrop, no callouts, quick task (`wheel-task-add` → `quick-task-form`, `Задача добавлена…`
@@ -319,3 +321,8 @@ match a selector, tell QA so the test (not the contract silently) is updated.
   `node node_modules/tsx/dist/cli.mjs agent/mcp-server.ts` via `StdioClientTransport` with temp `LIFE_GALAXY_DATA` (desktop-only;
   skipped on mobile). 33 tools (see `reports/ai-agents.md`); `get_overview`, `get_state`, `quarter_review`, CRUD tools,
   invalid input → `isError:true` with unchanged file, restart persistence. MCP protocol is JSON-RPC over stdio (no stdout noise).
+
+## Выбор и фокус (X1)
+
+- Сфера и цель сохраняются в hash при переходе между картой и списком. Вид сохраняется в истории вкладки, общая ссылка содержит только идентификаторы. «Назад» и «Вперёд» восстанавливают представление и выбор.
+- В списке выбранной сферы доступны её цели. Открытие цели со звезды или из списка использует общую форму. При закрытии фокус возвращается на исходный элемент или на соответствующую звезду/строку, если исходный элемент исчез после зума.

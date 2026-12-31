@@ -14,6 +14,7 @@ import {
   screenshot,
   setHabitMode,
   taskItem,
+  todayKey,
   visibleDialog,
 } from './helpers';
 
@@ -234,4 +235,73 @@ test.describe('AC4: задачи, статусы, переносы, период
     expect(day16!.mode).toBe('intense');
     expect(day16!.completedHabitIds).toEqual(expect.arrayContaining([idByName.get('Чтение QA')]));
   });
+});
+
+
+test('рутина создаёт отдельные задачи, которые можно выполнить или остановить', async ({ page }) => {
+  await openApp(page, 'today');
+  const form = page.getByTestId('task-form');
+  await form.getByLabel('Название задачи').fill('Чтение по расписанию');
+  await form.getByText('Повтор и напоминание').click();
+  await form.getByLabel('Повторять', { exact: true }).selectOption('daily');
+  await form.getByLabel('Повторять до').fill(todayKey(2));
+  await form.getByLabel('Напомнить в').fill('08:15');
+  await form.getByRole('button', { name: 'Добавить задачу' }).click();
+  const task = taskItem(page, 'Чтение по расписанию');
+  await expect(task).toContainText('Напоминание: 08:15');
+  await expect(task).toContainText('По расписанию');
+  await markTaskDone(task);
+  const rows = async () => (await readStore(page, 'tasks')).filter((item) => item.title === 'Чтение по расписанию');
+  expect((await rows()).map((item) => item.date).sort()).toEqual([todayKey(), todayKey(1), todayKey(2)]);
+  await page.getByRole('button', { name: 'Неделя', exact: true }).click();
+  await page.goto(`/#/today?date=${todayKey(1)}&period=day`);
+  await task.getByRole('button', { name: 'Остановить серию' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Остановить серию' }).click();
+  await expect.poll(async () => (await rows()).filter((item) => item.status === 'cancelled')).toHaveLength(2);
+  expect((await rows()).find((item) => item.date === todayKey())?.status).toBe('done');
+});
+
+test('напоминание видно в приложении, Pomodoro переживает уход со страницы и перезагрузку', async ({ page }) => {
+  await openApp(page, 'today');
+  await addTask(page, { title: 'Проверить расчёт' });
+  const task = taskItem(page, 'Проверить расчёт');
+  await task.getByRole('button', { name: 'Pomodoro', exact: true }).click();
+  const tools = page.getByRole('region', { name: 'Концентрация и напоминания' });
+  await expect(tools).toContainText('Pomodoro · Проверить расчёт');
+  await tools.getByRole('button', { name: 'Пауза' }).click();
+  const paused = await tools.getByRole('timer').innerText();
+  await clickNav(page, 'Итоги', 'results');
+  await page.reload();
+  await expect(tools.getByRole('timer')).toHaveText(paused);
+  await tools.getByRole('button', { name: 'Продолжить' }).click();
+  await page.evaluate(() => {
+    const key = 'life-galaxy:focus-timer';
+    const session = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify({ ...session, endsAt: Date.now() - 10 }));
+    window.dispatchEvent(new Event('life-galaxy:focus-timer-change'));
+  });
+  await expect(tools.getByRole('status')).toContainText('Pomodoro завершён');
+  await tools.getByRole('button', { name: 'Начать перерыв' }).click();
+  await expect(tools).toContainText('Перерыв');
+  await tools.getByRole('button', { name: 'Сбросить таймер' }).click();
+  expect((await readStore(page, 'tasks')).find((item) => item.title === 'Проверить расчёт')?.status).toBe('planned');
+
+  const due = await page.evaluate(() => {
+    const time = new Date(Date.now() - 60_000);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return {
+      date: `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`,
+      time: `${pad(time.getHours())}:${pad(time.getMinutes())}`,
+    };
+  });
+  await page.goto(`/#/today?date=${due.date}`);
+  await addTask(page, { title: 'Сверить список', date: due.date });
+  const reminder = taskItem(page, 'Сверить список');
+  await reminder.getByText('Настроить напоминание').click();
+  await reminder.getByLabel('Напомнить в').fill(due.time);
+  await reminder.getByRole('button', { name: 'Сохранить время' }).click();
+  await expect(tools.getByRole('status')).toContainText('Напоминание о задаче: Сверить список');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
 });

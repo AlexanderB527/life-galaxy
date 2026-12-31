@@ -329,3 +329,13 @@
 .daily-hit {
   border-bottom: 1px dashed transparent;
 }
+
+.task-tools {
+  margin-bottom: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-tools [role="timer"] {
+  font-variant-numeric: tabular-nums;
+}

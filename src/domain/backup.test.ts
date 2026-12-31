@@ -210,6 +210,21 @@ describe('validateBackup valid input', () => {
     }
   });
 
+  it('preserves task routine and reminder fields in backup v1 and v2', () => {
+    const original = validBackup().data;
+    original.tasks[0] = { ...original.tasks[0], routineId: 'series-a', reminderTime: '08:15' };
+    const review = {
+      id: 'test-review', periodStart: '2026-01-01', asOf: '2026-01-10',
+      createdAt: T0, facts: [], conclusion: 'Итог',
+    };
+    for (const data of [original, { ...original, reviews: [review] }]) {
+      const backup = createBackup(data);
+      expect(validateBackup(backup)).toEqual({ ok: true, backup });
+      backup.data.tasks[0].reminderTime = '25:01';
+      expect(validateBackup(backup).ok).toBe(false);
+    }
+  });
+
   it('accepts optional task sphereId when absent, null, or existing', () => {
     const withValidSphere = clone(validBackup());
     withValidSphere.data.tasks[0].sphereId = 's1';

@@ -151,7 +151,7 @@ export class FileStore {
   private async writeUnlocked(data: DataSnapshot): Promise<Backup> {
     const backup: Backup = {
       format: BACKUP_FORMAT,
-      schemaVersion: SCHEMA_VERSION,
+      schemaVersion: data.reviews?.length ? 2 : SCHEMA_VERSION,
       exportedAt: nowIso(),
       data,
     };

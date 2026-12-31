@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
-import type { Sphere } from '../../domain';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { toDateKey, isGoalScheduled, isValidDateKey, type DateKey, type Goal, type Horizon, type Sphere } from '../../domain';
 import { parseHash } from '../../app/router';
 import { useData } from '../../app/store';
 import { Modal } from './Modal';
+import { DailyGoalPanel } from './DailyGoalPanel';
 import { QuickTaskDialog } from './QuickTaskDialog';
 import { SphereFormDialog } from './SphereFormDialog';
 import { SpherePanel } from './SpherePanel';
 import { SpiralGalaxy } from './SpiralGalaxy';
-import { sortSpheresForGalaxy } from './spiralGeometry';
+import { nextHorizonAfter, sortSpheresForGalaxy } from './spiralGeometry';
+import { GoalFormDialog } from '../goals/GoalFormDialog';
 import {
   buildGalaxyHash,
   parseGalaxyHash,
@@ -17,23 +19,64 @@ import {
 import './galaxy.css';
 
 type ViewMode = 'galaxy' | 'list';
+function checkInDate(hash: string): DateKey | undefined {
+  const date = new URLSearchParams(hash.split('?')[1]).get('checkIn');
+  return date && isValidDateKey(date) ? date : undefined;
+}
+
+type GoalDialog = { goalId: string } | { parentId: string | null; horizon: Horizon };
+
+function viewFromHistory(): ViewMode {
+  return window.history.state?.galaxyView === 'list' ? 'list' : 'galaxy';
+}
 
 export function GalaxyPage() {
   const { data } = useData();
-  const [view, setView] = useState<ViewMode>('galaxy');
+  const [view, setView] = useState(viewFromHistory);
+  const pageRef = useRef<HTMLElement>(null);
+  const [goalDialog, setGoalDialog] = useState<GoalDialog | null>(null);
+  const [focusRequest, setFocusRequest] = useState<GalaxyTarget | null>(() =>
+    window.history.state?.galaxyView ? parseGalaxyHash(window.location.hash) : null,
+  );
   const [hashState, setHashState] = useState<GalaxyTarget>(() => parseGalaxyHash(window.location.hash));
   const [showArchived, setShowArchived] = useState(false);
   const [sphereDialog, setSphereDialog] = useState<{ sphere: Sphere | null } | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [quickTaskOpen, setQuickTaskOpen] = useState(false);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
+  const [dailyPanel, setDailyPanel] = useState<{ mode: 'sphere' | 'arm' | 'agent'; sphereId?: string; goalId?: string; create?: boolean; galaxy?: boolean; checkIn?: DateKey } | null>(() => {
+    const date = checkInDate(window.location.hash);
+    return date ? { mode: 'agent', galaxy: true, checkIn: date } : null;
+  });
+
+  const locationRef = useRef({ hash: window.location.hash, view, sphere: hashState.sphere });
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
   // Browser Back/Forward and manual hash edits sync the selected sphere/goal.
   useEffect(() => {
     const syncFromHash = () => {
-      const parsed = parseGalaxyHash(window.location.hash);
+      if (parseHash(window.location.hash) !== 'galaxy') return;
+      const hash = window.location.hash;
+      const nextView = viewFromHistory();
+      const previous = locationRef.current;
+      if (hash === previous.hash && nextView === previous.view) return;
+      const parsed = parseGalaxyHash(hash);
+      locationRef.current = { hash, view: nextView, sphere: parsed.sphere };
+      const sphere = dataRef.current?.spheres.find((item) => item.id === parsed.sphere);
+      if (nextView === 'list' && sphere) setShowArchived(sphere.archived);
       setHashState(parsed);
-      if (parsed.sphere === null) setView('galaxy');
+      setView(nextView);
+      setGoalDialog(null);
+      const date = checkInDate(hash);
+      if (date) {
+        const clean = buildGalaxyHash(parsed.sphere, parsed.goal);
+        window.history.replaceState(window.history.state, '', clean);
+        locationRef.current.hash = clean;
+      }
+      setDailyPanel(date ? { mode: 'agent', galaxy: true, checkIn: date } : null);
+      setOverlayOpen(false);
+      setFocusRequest(parsed.sphere || parsed.goal ? parsed : { sphere: previous.sphere, goal: null });
     };
     window.addEventListener('hashchange', syncFromHash);
     window.addEventListener('popstate', syncFromHash);
@@ -55,7 +98,8 @@ export function GalaxyPage() {
     if (!window.location.hash.includes('?')) return;
     const clean = buildGalaxyHash(targetSphere, targetGoal);
     if (window.location.hash !== clean && parseHash(window.location.hash) === 'galaxy') {
-      window.history.replaceState(null, '', clean);
+      window.history.replaceState(window.history.state, '', clean);
+      locationRef.current = { hash: clean, view: viewFromHistory(), sphere: targetSphere };
       setHashState({ sphere: targetSphere, goal: targetGoal });
     }
   }, [data, targetSphere, targetGoal]);
@@ -64,6 +108,29 @@ export function GalaxyPage() {
   useEffect(() => {
     setOverlayOpen(false);
   }, [targetSphere]);
+
+  function getFocusTarget({ sphere, goal }: GalaxyTarget): HTMLElement | SVGElement | null {
+    const page = pageRef.current;
+    if (!page) return null;
+    const goalSelector = goal ? `[data-goal-id="${CSS.escape(goal)}"]` : null;
+    const sphereSelector = sphere ? `[data-sphere-id="${CSS.escape(sphere)}"]` : null;
+    return (
+      (goalSelector && page.querySelector<HTMLElement | SVGElement>(
+        `.sphere-list-goal${goalSelector}, .goal-star${goalSelector}, .constellation-star${goalSelector}`,
+      )) ||
+      (sphereSelector && page.querySelector<HTMLElement | SVGElement>(
+        `.sphere-list-item${sphereSelector}, .constellation${sphereSelector}`,
+      )) ||
+      (sphere && page.querySelector<HTMLElement>('[data-testid="sphere-panel-open"]')) ||
+      page.querySelector<HTMLElement>('.galaxy-view-toggle button[aria-pressed="true"]')
+    );
+  }
+
+  useLayoutEffect(() => {
+    if (!data || !focusRequest) return;
+    getFocusTarget(focusRequest)?.focus();
+    setFocusRequest(null);
+  }, [data, focusRequest]);
 
   if (!data) return null;
 
@@ -75,6 +142,9 @@ export function GalaxyPage() {
     : null;
   const selectedGoalId = selectedSphere ? targetGoal : null;
   const listSpheres = showArchived ? archivedSpheres : activeSpheres;
+  const editingGoal = goalDialog && 'goalId' in goalDialog
+    ? allGoals.find((goal) => goal.id === goalDialog.goalId && goal.sphereId === targetSphere)
+    : undefined;
 
   const goalCounts = new Map<string, number>();
   for (const goal of data.goals) {
@@ -89,18 +159,41 @@ export function GalaxyPage() {
   ) {
     const clean = buildGalaxyHash(sphereId, goalId);
     if (window.location.hash !== clean) {
-      if (mode === 'replace') window.history.replaceState(null, '', clean);
-      else window.history.pushState(null, '', clean);
+      const entry = { galaxyView: view };
+      if (mode === 'replace') window.history.replaceState(entry, '', clean);
+      else window.history.pushState(entry, '', clean);
     }
+    locationRef.current = { hash: clean, view, sphere: sphereId };
     setHashState({ sphere: sphereId, goal: goalId });
   }
 
   function handleSelect(sphereId: string) {
-    commitTarget(sphereId, null, 'push');
+    if (sphereId !== targetSphere) commitTarget(sphereId, null);
   }
 
+  function switchView(nextView: ViewMode) {
+    if (nextView === view) return;
+    if (nextView === 'list' && selectedSphere) setShowArchived(selectedSphere.archived);
+    const hash = buildGalaxyHash(targetSphere, targetGoal);
+    window.history.pushState({ galaxyView: nextView }, '', hash);
+    locationRef.current = { hash, view: nextView, sphere: targetSphere };
+    setView(nextView);
+    if (targetSphere) setFocusRequest(resolved);
+  }
+
+  function openGoal(goal: Goal) {
+    commitTarget(goal.sphereId, goal.id);
+    if (goal.dailyPlan && !isGoalScheduled(goal, toDateKey())) setDailyPanel({ mode: 'sphere', sphereId: goal.sphereId, goalId: goal.id });
+    else setGoalDialog({ goalId: goal.id });
+  }
+
+  function createGoal(parentId: string | null, horizon: Horizon) {
+    setGoalDialog({ parentId, horizon: parentId ? nextHorizonAfter(horizon) ?? horizon : horizon });
+  }
+
+
   return (
-    <section className="lg-page galaxy-page" aria-labelledby="galaxy-title">
+    <section ref={pageRef} className="lg-page galaxy-page" aria-labelledby="galaxy-title">
       <div className="lg-page-head">
         <div>
           <h1 id="galaxy-title">Галактика</h1>
@@ -112,7 +205,7 @@ export function GalaxyPage() {
               type="button"
               className={`lg-tab${view === 'galaxy' ? ' is-active' : ''}`}
               aria-pressed={view === 'galaxy'}
-              onClick={() => setView('galaxy')}
+              onClick={() => switchView('galaxy')}
             >
               Галактика
             </button>
@@ -120,7 +213,7 @@ export function GalaxyPage() {
               type="button"
               className={`lg-tab${view === 'list' ? ' is-active' : ''}`}
               aria-pressed={view === 'list'}
-              onClick={() => setView('list')}
+              onClick={() => switchView('list')}
             >
               Список
             </button>
@@ -141,7 +234,10 @@ export function GalaxyPage() {
             type="button"
             className="lg-btn lg-btn-sm lg-btn-ghost"
             data-testid="sphere-back"
-            onClick={() => commitTarget(null, null, 'push')}
+            onClick={() => {
+              commitTarget(null, null);
+              setFocusRequest({ sphere: selectedSphere.id, goal: null });
+            }}
           >
             ← Галактика
           </button>
@@ -155,6 +251,10 @@ export function GalaxyPage() {
             {selectedSphere.archived && <span className="lg-badge">В архиве</span>}
           </span>
           <div className="sphere-toolbar-actions">
+            {!selectedSphere.archived && <>
+              <button type="button" className="lg-btn lg-btn-primary" onClick={() => setDailyPanel({ mode: 'sphere', sphereId: selectedSphere.id, create: true })}>+ Цель на день</button>
+              <button type="button" className="lg-btn" onClick={() => setDailyPanel({ mode: 'sphere', sphereId: selectedSphere.id })}>Дневные цели</button>
+            </>}
             <button
               type="button"
               className="lg-btn lg-btn-sm lg-btn-primary"
@@ -184,14 +284,14 @@ export function GalaxyPage() {
         {view === 'galaxy' ? (
           <SpiralGalaxy
             spheres={activeSpheres}
-            goals={data.goals}
+            goals={data.goals.filter((goal) => !goal.dailyPlan || goal.status !== 'active' || goal.targetDate === toDateKey())}
             selectedSphereId={selectedSphere?.id ?? null}
             selectedGoalId={selectedGoalId}
             onSelectSphere={handleSelect}
-            onSelectGoal={(goalId, sphereId) => {
-              const targetSphereId = sphereId ?? selectedSphere?.id ?? null;
-              if (targetSphereId) commitTarget(targetSphereId, goalId, 'push');
-            }}
+            onSelectArm={(sphereId) => setDailyPanel({ mode: 'arm', sphereId })}
+            onAgent={(sphereId, goalId) => setDailyPanel({ mode: 'agent', sphereId, goalId, galaxy: !sphereId })}
+            onOpenGoal={openGoal}
+            onCreateGoal={createGoal}
           />
         ) : (
           <section className="lg-card sphere-list-view" aria-label="Список сфер">
@@ -225,6 +325,7 @@ export function GalaxyPage() {
                         type="button"
                         className={`sphere-list-item${isSelected ? ' is-active' : ''}`}
                         data-testid="sphere-list-item"
+                        data-sphere-id={sphere.id}
                         data-archived={sphere.archived ? 'true' : 'false'}
                         aria-current={isSelected ? 'true' : undefined}
                         onClick={() => handleSelect(sphere.id)}
@@ -242,6 +343,25 @@ export function GalaxyPage() {
                           </span>
                         </span>
                       </button>
+                      {isSelected && (
+                        <ul className="sphere-list-goals" aria-label={`Цели сферы ${sphere.name}`}>
+                          {allGoals.filter((goal) =>
+                            goal.sphereId === sphere.id && (goal.status !== 'archived' || goal.id === selectedGoalId),
+                          ).map((goal) => (
+                            <li key={goal.id}>
+                              <button
+                                type="button"
+                                className="lg-btn sphere-list-goal"
+                                data-goal-id={goal.id}
+                                aria-current={goal.id === selectedGoalId ? 'true' : undefined}
+                                onClick={() => openGoal(goal)}
+                              >
+                                {goal.title}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </li>
                   );
                 })
@@ -250,6 +370,36 @@ export function GalaxyPage() {
           </section>
         )}
       </div>
+
+      {selectedSphere && goalDialog && (
+        'goalId' in goalDialog ? editingGoal && (
+          <GoalFormDialog
+            key={editingGoal.id}
+            sphere={selectedSphere}
+            goal={editingGoal}
+            onChild={() => createGoal(editingGoal.id, editingGoal.horizon)}
+            onAgent={() => {
+              setGoalDialog(null);
+              setDailyPanel({ mode: 'agent', sphereId: selectedSphere.id, goalId: editingGoal.id });
+            }}
+            onClose={() => setGoalDialog(null)}
+            returnFocus={() => getFocusTarget(resolved)}
+            onSaved={(goal) => commitTarget(goal.sphereId, goal.id)}
+          />
+        ) : (
+          <GoalFormDialog
+            key={`create-${goalDialog.parentId ?? 'root'}`}
+            sphere={selectedSphere}
+            presetParentId={goalDialog.parentId}
+            presetHorizon={goalDialog.horizon}
+            onClose={() => setGoalDialog(null)}
+            onSaved={(goal) => {
+              commitTarget(goal.sphereId, goal.id);
+              setFocusRequest({ sphere: goal.sphereId, goal: goal.id });
+            }}
+          />
+        )
+      )}
 
       {selectedSphere && overlayOpen && (
         <Modal
@@ -290,6 +440,16 @@ export function GalaxyPage() {
           onClose={() => setQuickTaskOpen(false)}
           onSaved={(task) => setTaskStatus(`Задача добавлена на ${task.date}: ${task.title}`)}
         />
+      )}
+
+      {dailyPanel && (
+        <DailyGoalPanel {...dailyPanel} date={dailyPanel.checkIn ?? toDateKey()} checkIn={Boolean(dailyPanel.checkIn)} onOpenGoal={(goal) => {
+          setDailyPanel(null);
+          openGoal(goal);
+        }} onClose={() => {
+          setDailyPanel(null);
+          if (dailyPanel.goalId && dailyPanel.goalId === targetGoal) setFocusRequest(resolved);
+        }} />
       )}
 
       {sphereDialog && (

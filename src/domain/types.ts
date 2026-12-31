@@ -39,7 +39,7 @@ export interface Sphere {
   updatedAt: ISODateTime;
 }
 
-export type GoalStatus = 'active' | 'completed' | 'archived';
+export type GoalStatus = 'active' | 'completed' | 'archived' | 'reserve';
 export type GoalMetricType = 'numeric' | 'stages';
 export type GoalDirection = 'increase' | 'decrease';
 
@@ -49,7 +49,16 @@ export interface GoalStage {
   completed: boolean;
 }
 
+export interface GoalAchievement {
+  confirmedAt: ISODateTime;
+  basis: string;
+  reason: string;
+}
+
 export interface Goal {
+  achievement?: GoalAchievement;
+  dailyPlan?: boolean;
+  dailyTaskTitle?: string;
   id: ID;
   sphereId: ID;
   parentId: ID | null;
@@ -106,6 +115,8 @@ export type TaskHistoryEvent =
     };
 
 export interface Task {
+  routineId?: ID;
+  reminderTime?: string;
   id: ID;
   title: string;
   description: string;
@@ -156,7 +167,17 @@ export interface Note {
   updatedAt: ISODateTime;
 }
 
+export interface SavedReview {
+  id: ID;
+  periodStart: DateKey;
+  asOf: DateKey;
+  createdAt: ISODateTime;
+  facts: string[];
+  conclusion: string;
+}
+
 export interface DataSnapshot {
+  reviews?: SavedReview[];
   spheres: Sphere[];
   goals: Goal[];
   measurements: Measurement[];
@@ -168,13 +189,13 @@ export interface DataSnapshot {
 
 export type CollectionName = keyof DataSnapshot;
 
-export type CollectionItem<K extends CollectionName> = DataSnapshot[K][number];
+export type CollectionItem<K extends CollectionName> = NonNullable<DataSnapshot[K]>[number];
 
 export interface BackupData extends DataSnapshot {}
 
 export interface Backup {
   format: 'life-galaxy-backup';
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   exportedAt: ISODateTime;
   data: BackupData;
 }

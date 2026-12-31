@@ -163,6 +163,9 @@ test.describe('v1.5–v1.8: спиральная галактика — 6 сфе
 
     const rootStar = page.getByTestId('constellation-root-star');
     await expect(rootStar).toBeVisible();
+    await expect(page.getByTestId('constellation')).toHaveCount(1);
+    await expect(page.getByTestId('spiral-arm')).toHaveCount(0);
+    await expect(page.getByTestId('constellation-star')).toHaveCount(0);
     await expect(rootStar).toHaveAttribute('data-sphere-id', careerId);
     await expect(rootStar).toHaveAttribute('aria-label', 'Ядро созвездия: Карьера и финансы');
 

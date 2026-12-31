@@ -6,3 +6,4 @@ export * from './tasks';
 export * from './habits';
 export * from './notes';
 export * from './backup';
+export * from './dailyPlan';

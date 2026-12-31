@@ -197,9 +197,8 @@ describe('AgentTools goal tools', () => {
     );
     await expectReject(tools.createGoal({ title: 'Числовая без значений', sphereId: health.id, metricType: 'numeric' }));
     await expectReject(tools.updateGoal({ id: 'missing', title: 'X' }), /не найдена/i);
-    // Cycle and impossible hierarchy are rejected.
+    // A goal cannot become a descendant of itself.
     await expectReject(tools.updateGoal({ id: stageGoal.id, parentId: grandchild.id }), /цикл/i);
-    await expectReject(tools.updateGoal({ id: child.id, horizon: 'quarter' }), /горизонт/i);
     await expectReject(
       tools.updateGoal({
         id: numeric.id,
@@ -210,6 +209,12 @@ describe('AgentTools goal tools', () => {
       /больше|меньше/,
     );
     expect(JSON.stringify(await store.read())).toBe(before);
+
+    await tools.updateGoal({ id: child.id, horizon: stageGoal.horizon });
+    expect((await store.read()).goals.find((goal) => goal.id === child.id)).toMatchObject({
+      horizon: stageGoal.horizon,
+      parentId: stageGoal.id,
+    });
 
     const healthGoals = await tools.listGoals({ sphere: 'Здоровье' });
     expect(healthGoals.map((g) => g.id)).toEqual(

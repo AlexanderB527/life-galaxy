@@ -160,12 +160,12 @@ test.describe('AC2: иерархия целей и валидация', () => {
     await editDialog.getByRole('button', { name: 'Отмена', exact: true }).click();
     await expect(editDialog).toBeHidden();
 
-    // нельзя создать дочернюю цель с горизонтом не выше родителя
+    // родитель доступен даже при совпадающем горизонте
     await panel.getByRole('button', { name: /Создать цель|Добавить цель/ }).first().click();
     const dialog = await currentGoalDialog(page);
     await selectMatching(byLabel(dialog, 'Горизонт'), /^Год/);
     const parentOptionsForYear = (await byLabel(dialog, 'Родитель').locator('option').allTextContents()).join(' | ');
-    expect(parentOptionsForYear).not.toContain('Родитель QA');
+    expect(parentOptionsForYear).toContain('Родитель QA');
     await selectMatching(byLabel(dialog, 'Горизонт'), /^Квартал/);
     await byLabel(dialog, 'Название', 'Название цели').fill('Некорректная цель QA');
     await selectMatching(byLabel(dialog, 'Тип метрики'), /Числов/);
@@ -182,9 +182,7 @@ test.describe('AC2: иерархия целей и валидация', () => {
     // срок ребёнка позже срока родителя (parent targetDate = 2026-12-31)
     await byLabel(dialog, 'Дата начала').fill('2026-01-01');
     await byLabel(dialog, 'Целевая дата').fill('2027-06-30');
-    await submitDialog(dialog);
-    await expectValidationError(dialog);
-    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('status')).toContainText('Срок этой цели позже срока родительской цели');
 
     // numeric: target должен быть меньше baseline при снижении (равенство недопустимо)
     await byLabel(dialog, 'Целевая дата').fill('2026-06-30');

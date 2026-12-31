@@ -218,6 +218,12 @@ export function spiralArmPath(index: number, total: number): string {
   return points.join(' ');
 }
 
+export function spiralArmPoint(angleDeg: number, offset: number, lateral = 0) {
+  const radius = SPIRAL_ARM_START_RADIUS + (SPIRAL_NODE_RADIUS - SPIRAL_ARM_START_RADIUS) * offset + lateral;
+  const radians = (angleDeg - SPIRAL_ARM_SWEEP_DEG * (1 - offset)) * Math.PI / 180;
+  return { x: SPIRAL_CENTER.x + radius * Math.cos(radians), y: SPIRAL_CENTER.y + radius * Math.sin(radians) };
+}
+
 export interface SystemNode {
   goal: Goal;
   depth: number;
@@ -248,7 +254,7 @@ export interface ConstellationSystem {
   bounds: SystemBounds;
 }
 
-export const ROOT_LABEL_Y = -20;
+export const ROOT_LABEL_Y = -29;
 export const EMPTY_HINT = 'Поставить цель';
 export const EMPTY_HINT_Y = 72;
 

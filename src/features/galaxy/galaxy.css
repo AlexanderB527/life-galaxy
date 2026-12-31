@@ -119,16 +119,6 @@
   will-change: transform;
 }
 
-.spiral-core-title {
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.spiral-core-subtitle {
-  font-size: 11px;
-  font-weight: 500;
-}
-
 .constellation {
   cursor: pointer;
   outline: none;
@@ -225,6 +215,17 @@
   stroke: #070c1a;
   stroke-width: 2px;
   stroke-linejoin: round;
+}
+
+.short-star-title { display: none; }
+.is-dense .goal-star-label { font-size: 8.5px; }
+.zoom-goal-list { margin-top: 8px; }
+.zoom-goal-list summary { cursor: pointer; min-height: 44px; padding: 12px; }
+.zoom-goal-list button { width: 100%; justify-content: flex-start; text-align: left; overflow-wrap: anywhere; margin-bottom: 6px; }
+@media (max-width: 720px) {
+  .is-dense .full-star-title, .is-dense .constellation-root-label { display: none; }
+  .is-dense .short-star-title { display: inline; }
+  .is-dense .goal-star-label { font-size: 18px; }
 }
 
 .constellation-backdrop {
@@ -466,6 +467,30 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.sphere-list-goals {
+  list-style: none;
+  padding: 4px 0 0 20px;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.sphere-list-goals:empty {
+  display: none;
+}
+
+.sphere-list-goal {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.sphere-list-goal[aria-current="true"] {
+  border-color: var(--accent);
+  background: rgb(128 183 255 / 12%);
 }
 
 .sphere-list-empty {
@@ -748,6 +773,156 @@
   width: min(100%, 720px);
 }
 
+.spiral-arm-group[role="button"] .spiral-arm-hit {
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.spiral-arm-group:focus {
+  outline: none;
+}
+
+.spiral-arm-group:focus-visible .spiral-arm-hit {
+  stroke: #91caff50;
+}
+
+.daily-goal-panel {
+  width: min(94vw, 780px);
+}
+
+.daily-goal-panel--map {
+  width: min(100%, 1120px);
+  min-height: min(760px, calc(100dvh - 32px));
+}
+
+.daily-goal-panel--map .daily-constellation { min-height: min(54dvh, 500px); }
+
+.daily-goal-head,
+.daily-goal-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.daily-goal-fields {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.daily-goal-fields label {
+  display: grid;
+  gap: 5px;
+}
+
+.daily-goal-check,
+.daily-goal-fields .daily-goal-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.daily-constellation {
+  padding: clamp(14px, 4vw, 32px);
+  margin-top: 12px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 20%, #263f5366, transparent 70%);
+  border: 1px solid #6c89a84d;
+  border-radius: 16px;
+}
+
+.daily-goal-core {
+  width: fit-content;
+  margin: 0 auto 12px;
+  padding: 10px 16px;
+  border: 1px solid #82c8c0;
+  border-radius: 99px;
+  font-weight: 700;
+}
+
+.daily-goal-branches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lg-btn.daily-goal-node {
+  width: 100%;
+  display: block;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+
+.arm-grid { position: relative; }
+.arm-grid .daily-goal-branches {
+  position: relative;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.arm-grid .daily-goal-node { height: 100%; }
+.daily-goal-node small { margin-top: 5px; }
+
+.daily-goal-node span { color: #85ecae; }
+.daily-goal-node[data-status="reserve"] span { color: #dcc17c; }
+.daily-goal-node[data-status="completed"] span { color: #f4f8ff; }
+.daily-goal-node small { display: block; opacity: .8; }
+.daily-goal-node[aria-pressed="true"] { border-color: #8dbffc; }
+
+.daily-goal-details {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #6c89a84d;
+  border-radius: 12px;
+}
+
+.daily-constellation.is-radial,
+.daily-constellation.is-arm {
+  position: relative;
+  min-height: 330px;
+}
+
+.is-radial .daily-goal-core,
+.is-radial .daily-goal-create,
+.is-radial .daily-goal-branches li,
+.is-arm .daily-goal-branches li {
+  position: absolute;
+  z-index: 1;
+}
+.is-arm .daily-goal-branches li { width: min(45%, 240px); }
+:is(.is-radial, .is-arm) .daily-goal-branches li:only-child { width: min(80%, 300px); }
+
+.is-radial .daily-goal-core {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #192f41;
+}
+
+.is-radial .daily-goal-create { right: 8px; bottom: 8px; }
+.is-radial .daily-goal-branches li,
+.is-arm .daily-goal-branches li {
+  width: min(29%, 160px);
+  transform: translate(-50%, -50%);
+}
+
+.daily-goal-rays { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.daily-goal-rays line { stroke: #659f9c; stroke-width: 1.5; }
+.daily-goal-arm-rays path { fill: none; stroke: #648b9e; stroke-width: 5; opacity: .35; }
+.daily-goal-arm-rays circle { fill: #d3e2f5; opacity: .55; }
+.daily-goal-children { list-style: none; border-left: 1px solid #659f9c; padding-left: 12px; }
+.daily-goal-children li { margin-block: 8px; }
+
+.daily-goal-preview {
+  max-height: 240px;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .gx-modal-title {
   margin-bottom: 12px;
   font-size: 19px;
@@ -804,13 +979,6 @@
     font-size: 18px;
   }
 
-  .spiral-core-title {
-    font-size: 22px;
-  }
-
-  .spiral-core-subtitle {
-    font-size: 15px;
-  }
 }
 
 @media (min-width: 760px) {

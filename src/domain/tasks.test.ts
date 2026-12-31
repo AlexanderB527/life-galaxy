@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   changeTaskStatus,
   computeTaskStats,
+  createRoutineTasks,
   createTask,
   getTasksForDate,
   getTasksInRange,
   rescheduleTask,
+  taskReminderAt,
   validateTask,
 } from './index';
 import type { Goal, Task } from './index';
@@ -259,5 +261,29 @@ describe('task stats and queries', () => {
     expect(getTasksInRange(tasks, range).map((t) => t.id)).toEqual(['jan15', 'jan20', 'feb15']);
     const week = { start: '2026-01-19', end: '2026-01-25' };
     expect(getTasksInRange(tasks, week).map((t) => t.id)).toEqual(['jan20']);
+  });
+});
+
+
+describe('routines and task reminders', () => {
+  it('creates independent occurrences for the chosen weekdays', () => {
+    const source = makeTask({ date: '2026-01-05', goalId: 'goal-1', reminderTime: '08:15' });
+    const batch = createRoutineTasks(source, '2026-01-12', [1, 4]);
+    expect(batch.map((task) => task.date)).toEqual(['2026-01-05', '2026-01-08', '2026-01-12']);
+    expect(new Set(batch.map((task) => task.id)).size).toBe(3);
+    expect(batch.every((task) => task.routineId === source.id && task.goalId === 'goal-1')).toBe(true);
+    expect(changeTaskStatus(batch[0], 'done').status).toBe('done');
+    expect(batch[1].status).toBe('planned');
+    expect(() => createRoutineTasks(source, '2027-01-06')).toThrow('366');
+    expect(() => createRoutineTasks(source, '2026-01-05', [4])).toThrow('нет подходящих');
+  });
+
+  it('uses the scheduled task date and ignores cancelled or finished tasks', () => {
+    const source = makeTask({ date: '2026-01-05', reminderTime: '08:15' });
+    expect(taskReminderAt(source)).toBe(new Date(2026, 0, 5, 8, 15).getTime());
+    expect(taskReminderAt(rescheduleTask(source, '2026-01-07'))).toBe(new Date(2026, 0, 7, 8, 15).getTime());
+    expect(taskReminderAt(changeTaskStatus(source, 'done'))).toBeNull();
+    expect(taskReminderAt(changeTaskStatus(source, 'cancelled'))).toBeNull();
+    expect(validateTask({ ...source, reminderTime: '24:00' }, [])).toContain('Укажите время напоминания в формате ЧЧ:ММ');
   });
 });

@@ -1,15 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useData } from '../../app/store';
+import { GoalMeasurements } from '../measurements/GoalMeasurements';
+import { buildGalaxyHash } from '../galaxy/hash';
 import {
   addDays,
   changeTaskStatus,
+  createRoutineTasks,
   createTask,
   getMonthRange,
   getQuarterRange,
   getTasksForDate,
   getTasksInRange,
   getWeekRange,
+  isReminderTime,
   isValidDateKey,
+  nowIso,
   rescheduleTask,
   toDateKey,
   validateTask,
@@ -19,8 +24,11 @@ import {
   type TaskStatus,
 } from '../../domain';
 import { HabitsSection } from '../habits/HabitsSection';
+import { DailyGoalPanel } from '../galaxy/DailyGoalPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { TaskStatsView } from './TaskStatsView';
+import { startTaskFocus } from './focusTimer';
+import { hasNativeReminders } from '../../native/taskNotifications';
 import './daily-ui.css';
 
 type Period = 'day' | 'week' | 'month' | 'quarter';
@@ -40,12 +48,13 @@ function isTodayHash(hash: string): boolean {
 }
 
 /** Parses `#/today?date=YYYY-MM-DD&period=...`; invalid/missing values fall back to today/day. */
-function readTodayQuery(hash: string): { date: DateKey; period: Period } {
+function readTodayQuery(hash: string): { date: DateKey; period: Period; goalId: string } {
   const queryIndex = hash.indexOf('?');
   const params = new URLSearchParams(queryIndex >= 0 ? hash.slice(queryIndex + 1) : '');
   const rawDate = params.get('date') ?? '';
   const rawPeriod = params.get('period') ?? '';
   return {
+    goalId: params.get('goal') ?? '',
     date: isValidDateKey(rawDate) ? rawDate : toDateKey(),
     period: PERIOD_IDS.includes(rawPeriod as Period) ? (rawPeriod as Period) : 'day',
   };
@@ -91,14 +100,19 @@ function formatEventTime(value: string): string {
 }
 
 export function TodayPage() {
-  const { data, saveItem, removeItem } = useData();
+  const { data, saveItem, saveMany, removeItem, cancelRoutine } = useData();
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [openedGoal, setOpenedGoal] = useState<{ id: string; sphereId: string; completed: boolean } | null>(null);
   const [selectedDate, setSelectedDate] = useState<DateKey>(() => readTodayQuery(window.location.hash).date);
   const [period, setPeriod] = useState<Period>(() => readTodayQuery(window.location.hash).period);
 
   const [taskTitle, setTaskTitle] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [reminderTime, setReminderTime] = useState('');
+  const [routineToStop, setRoutineToStop] = useState<Task | null>(null);
   const [taskDescription, setTaskDescription] = useState('');
   const [taskDate, setTaskDate] = useState<DateKey>(selectedDate);
-  const [taskGoalId, setTaskGoalId] = useState('');
+  const [taskGoalId, setTaskGoalId] = useState(() => readTodayQuery(window.location.hash).goalId);
   const [taskFormError, setTaskFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -119,6 +133,7 @@ export function TodayPage() {
       const parsed = readTodayQuery(window.location.hash);
       setSelectedDate(parsed.date);
       setPeriod(parsed.period);
+      if (parsed.goalId) setTaskGoalId(parsed.goalId);
     };
     window.addEventListener('popstate', onLocationChange);
     window.addEventListener('hashchange', onLocationChange);
@@ -130,6 +145,7 @@ export function TodayPage() {
 
   if (!data) return null;
   const snapshot = data;
+  const dailyGoals = data.goals.filter((goal) => goal.dailyPlan && goal.targetDate === selectedDate && (goal.status === 'active' || goal.status === 'completed'));
 
   const range = rangeFor(period, selectedDate);
   const visibleTasks =
@@ -138,7 +154,7 @@ export function TodayPage() {
     if (a.date !== b.date) return a.date.localeCompare(b.date);
     return a.createdAt.localeCompare(b.createdAt);
   });
-  const goalTitles = new Map(data.goals.map((goal) => [goal.id, goal.title]));
+  const goalsById = new Map(data.goals.map((goal) => [goal.id, goal]));
   const goalSphereIds = new Map(data.goals.map((goal) => [goal.id, goal.sphereId]));
   const sphereNames = new Map(data.spheres.map((sphere) => [sphere.id, sphere.name]));
   const goalOptions = [...data.goals].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
@@ -169,6 +185,7 @@ export function TodayPage() {
     setTaskFormError(null);
     setPageError(null);
     const title = taskTitle.trim();
+    const fields = new FormData(event.currentTarget);
     if (!title) {
       setTaskFormError('Введите название задачи');
       return;
@@ -188,12 +205,22 @@ export function TodayPage() {
         goalId,
         sphereId: selectedGoal?.sphereId ?? null,
       });
+      if (reminderTime) task.reminderTime = reminderTime;
       const errors = validateTask(task, snapshot.goals, snapshot.spheres);
       if (errors.length > 0) {
         setTaskFormError(errors.join('; '));
         return;
       }
-      await saveItem('tasks', task);
+      if (repeat) {
+        const weekdays = fields.getAll('routine-weekday').map(Number);
+        if (repeat === 'weekdays' && !weekdays.length) throw new Error('Выберите дни недели.');
+        const occurrences = createRoutineTasks(task, String(fields.get('routine-end') ?? ''), weekdays);
+        await saveMany('tasks', occurrences);
+      } else {
+        await saveItem('tasks', task);
+      }
+      setRepeat('');
+      setReminderTime('');
       setTaskTitle('');
       setTaskDescription('');
       setTaskGoalId('');
@@ -202,6 +229,33 @@ export function TodayPage() {
       setTaskFormError(errorText(error));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveReminder(event: FormEvent<HTMLFormElement>, task: Task) {
+    event.preventDefault();
+    const time = String(new FormData(event.currentTarget).get('reminder') ?? '');
+    if (time && !isReminderTime(time)) return;
+    setPageError(null);
+    const fresh = snapshot.tasks.find((item) => item.id === task.id);
+    if (!fresh || fresh.status !== 'planned') return;
+    try {
+      await saveItem('tasks', { ...fresh, reminderTime: time || undefined, updatedAt: nowIso() });
+    } catch (error) {
+      setPageError(errorText(error));
+    }
+  }
+
+  async function stopRoutine() {
+    if (!routineToStop?.routineId) return;
+    setPageError(null);
+    try {
+      const today = toDateKey();
+      await cancelRoutine(routineToStop.routineId, routineToStop.date > today ? routineToStop.date : today);
+      setRoutineToStop(null);
+    } catch (error) {
+      setPageError(errorText(error));
+      setRoutineToStop(null);
     }
   }
 
@@ -262,7 +316,15 @@ export function TodayPage() {
           <h1 id="today-title">Сегодня</h1>
           <p className="lg-page-subtitle">План дня, задачи и ежедневный минимум</p>
         </div>
+        <button type="button" className="lg-btn" onClick={() => setAgentOpen(true)}>Агент</button>
       </div>
+
+      {dailyGoals.length > 0 && <section className="lg-card daily-stack" aria-label="Дневные цели">
+        <h2>Дневные цели</h2>
+        {dailyGoals.map((goal) => <button key={goal.id} type="button" className="lg-btn" onClick={() => setOpenedGoal({
+          id: goal.id, sphereId: goal.sphereId, completed: goal.status === 'completed',
+        })}>{goal.title} · {goal.status === 'completed' ? 'Выполнена' : 'В работе'}</button>)}
+      </section>}
 
       <div className="lg-card daily-stack">
         <div className="daily-date-controls">
@@ -373,6 +435,48 @@ export function TodayPage() {
               />
             </div>
           </div>
+          <details open={repeat || reminderTime ? true : undefined}>
+            <summary className="lg-btn lg-btn-sm">Повтор и напоминание</summary>
+            <div className="daily-form-grid">
+              <div className="lg-field">
+                <label htmlFor="task-repeat">Повторять</label>
+                <select id="task-repeat" className="lg-select" value={repeat}
+                  onChange={(event) => setRepeat(event.target.value)}>
+                  <option value="">Один раз</option>
+                  <option value="daily">Каждый день</option>
+                  <option value="weekdays">По дням недели</option>
+                </select>
+              </div>
+              <div className="lg-field">
+                <label htmlFor="task-reminder">Напомнить в</label>
+                <input id="task-reminder" className="lg-input" type="time" value={reminderTime}
+                  onChange={(event) => setReminderTime(event.target.value)} />
+              </div>
+              {repeat && isValidDateKey(taskDate) && (
+                <div className="lg-field">
+                  <label htmlFor="routine-end">Повторять до</label>
+                  <input key={taskDate} id="routine-end" name="routine-end" className="lg-input"
+                    type="date" min={taskDate} defaultValue={addDays(taskDate, 29)} />
+                </div>
+              )}
+              {repeat === 'weekdays' && (
+                <fieldset className="lg-field">
+                  <legend>Дни недели</legend>
+                  <div className="lg-row">
+                    {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day, index) => (
+                      <label key={day} className="lg-btn lg-btn-sm">
+                        <input type="checkbox" name="routine-weekday" value={(index + 1) % 7} />
+                        {day}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+            <p className="lg-muted lg-small">
+              {hasNativeReminders ? 'Системные напоминания требуют разрешения Android.' : 'В браузере напоминания работают, пока приложение открыто.'}
+            </p>
+          </details>
           {taskFormError ? (
             <div className="lg-error" role="alert">
               {taskFormError}
@@ -398,7 +502,7 @@ export function TodayPage() {
         ) : (
           <ul className="daily-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {sortedTasks.map((task) => {
-              const linkedGoalTitle = task.goalId ? goalTitles.get(task.goalId) : undefined;
+              const linkedGoal = task.goalId ? goalsById.get(task.goalId) : undefined;
               const linkedSphereId =
                 task.sphereId ?? (task.goalId ? goalSphereIds.get(task.goalId) : null) ?? undefined;
               const linkedSphereName = linkedSphereId ? sphereNames.get(linkedSphereId) : undefined;
@@ -422,15 +526,56 @@ export function TodayPage() {
 
                   <div className="daily-meta">
                     <span>Дата: {task.date}</span>
+                    {task.routineId && <span className="lg-badge">По расписанию</span>}
+                    {task.reminderTime && task.status === 'planned' && <span>Напоминание: {task.reminderTime}</span>}
                     {linkedSphereName ? (
                       <span className="lg-badge" data-testid="task-sphere">
                         Сфера: {linkedSphereName}
                       </span>
                     ) : null}
-                    {linkedGoalTitle ? <span>Цель: {linkedGoalTitle}</span> : null}
+                    {linkedGoal && (
+                      <a className="lg-btn lg-btn-sm" href={buildGalaxyHash(linkedGoal.sphereId, linkedGoal.id)}>
+                        Цель: {linkedGoal.title}
+                      </a>
+                    )}
                   </div>
 
+                  {task.status === 'done' && linkedGoal?.metricType === 'numeric' && linkedGoal.status === 'active' && (
+                    <details>
+                      <summary className="lg-btn">Записать результат цели</summary>
+                      <GoalMeasurements goal={linkedGoal} color={data.spheres.find((sphere) => sphere.id === linkedGoal.sphereId)?.color ?? '#1FAF5B'} />
+                      <a className="lg-btn" href="#/results">Открыть итоги</a>
+                    </details>
+                  )}
+                  {task.status === 'planned' && (
+                    <details>
+                      <summary className="lg-btn lg-btn-sm">Настроить напоминание</summary>
+                      <form key={task.reminderTime ?? ''} className="lg-row" onSubmit={(event) => void saveReminder(event, task)}>
+                        <label className="lg-field">
+                          Напомнить в
+                          <input name="reminder" className="lg-input" type="time" defaultValue={task.reminderTime ?? ''} />
+                        </label>
+                        <button type="submit" className="lg-btn lg-btn-sm">Сохранить время</button>
+                      </form>
+                    </details>
+                  )}
                   <div className="lg-row">
+                    {task.status === 'planned' && (
+                      <button type="button" className="lg-btn lg-btn-sm" onClick={() => {
+                        try {
+                          const started = startTaskFocus(task);
+                          setPageError(started ? null : 'Сначала завершите или сбросьте текущий Pomodoro.');
+                          window.requestAnimationFrame(() => document.getElementById('task-focus')?.focus());
+                        } catch (error) {
+                          setPageError(errorText(error, 'Не удалось запустить Pomodoro'));
+                        }
+                      }}>Pomodoro</button>
+                    )}
+                    {task.routineId && task.status === 'planned' && (
+                      <button type="button" className="lg-btn lg-btn-sm" onClick={() => setRoutineToStop(task)}>
+                        Остановить серию
+                      </button>
+                    )}
                     {task.status !== 'done' ? (
                       <button
                         type="button"
@@ -555,7 +700,18 @@ export function TodayPage() {
       </section>
 
       <HabitsSection selectedDate={selectedDate} />
+      {agentOpen && <DailyGoalPanel mode="agent" date={selectedDate} onClose={() => setAgentOpen(false)} />}
+      {openedGoal && <DailyGoalPanel mode={openedGoal.completed ? 'arm' : 'sphere'} sphereId={openedGoal.sphereId} goalId={openedGoal.id} date={selectedDate} onClose={() => setOpenedGoal(null)} />}
 
+      {routineToStop && (
+        <ConfirmDialog
+          title="Остановить серию задач?"
+          confirmLabel="Остановить серию"
+          message="Задачи этой серии начиная с выбранной даты (или с сегодняшнего дня, если дата прошла) будут отменены. История сохранится."
+          onConfirm={() => void stopRoutine()}
+          onCancel={() => setRoutineToStop(null)}
+        />
+      )}
       {deleteTask ? (
         <ConfirmDialog
           title="Удалить задачу?"

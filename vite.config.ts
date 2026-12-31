@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { plannerTransport } from './agent/plannerTransport';
 
 function normalizeBase(raw: string | undefined): string {
   const value = (raw ?? '').trim();
@@ -14,10 +15,11 @@ function normalizeBase(raw: string | undefined): string {
 // Default '/' keeps local preview/tests and the Capacitor APK working at the origin root.
 const base = normalizeBase(process.env.APP_BASE);
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base,
   plugins: [
     react(),
+    ...(mode === 'planner' ? [plannerTransport()] : []),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
@@ -39,6 +41,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        importScripts: ['check-in-notification.js'],
         navigateFallback: `${base}index.html`,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -52,4 +55,4 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'agent/**/*.test.ts'],
     passWithNoTests: true,
   },
-});
+}));

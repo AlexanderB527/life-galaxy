@@ -2,6 +2,7 @@ import { useData } from './store';
 import { routeHref, useRoute, type Route } from './router';
 import { GalaxyPage } from '../features/galaxy/GalaxyPage';
 import { TodayPage } from '../features/today/TodayPage';
+import { TaskTools } from '../features/today/TaskTools';
 import { ReviewPage } from '../features/review/ReviewPage';
 import { NotesPage } from '../features/notes/NotesPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -117,6 +118,7 @@ export function App() {
       </header>
 
       <main id="main" className="app-main" tabIndex={-1}>
+        <TaskTools />
         {fatalError ? (
           <div className="app-state app-state--error" role="alert">
             <h1>Не удалось открыть локальное хранилище</h1>

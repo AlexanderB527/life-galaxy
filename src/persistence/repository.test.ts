@@ -5,6 +5,7 @@ import {
   DEFAULT_SPHERE_PRESETS,
   createBackup,
   createEmptyData,
+  explainGoalProgress,
 } from '../domain';
 import type {
   Backup,
@@ -171,7 +172,7 @@ async function createEmptyRepo(): Promise<Awaited<ReturnType<typeof createReposi
 }
 
 describe('repository schema and seeding', () => {
-  it('creates v1 stores and seeds the 6 default spheres once', async () => {
+  it('creates the current stores and seeds the 6 default spheres once', async () => {
     const dbName = uniqueDbName();
     const repo = await createRepository({ dbName });
     const snapshot = await repo.loadAll();
@@ -205,12 +206,13 @@ describe('repository schema and seeding', () => {
       'habits',
       'habitDays',
       'notes',
+      'reviews',
       'meta',
     ]) {
       expect(raw.objectStoreNames.contains(store)).toBe(true);
     }
     expect(await raw.get('meta', 'seeded')).toBe(true);
-    expect(await raw.get('meta', 'schemaVersion')).toBe(3);
+    expect(await raw.get('meta', 'schemaVersion')).toBe(4);
     raw.close();
 
     const reopened = await createRepository({ dbName });
@@ -418,6 +420,42 @@ describe('repository backup', () => {
     await expect(repo.importBackup(bad)).rejects.toThrow();
     expect(await repo.loadAll()).toEqual(before);
   });
+});
+
+it('confirms the current result explicitly and round-trips the evidence in both backup formats', async () => {
+  const repo = await createEmptyRepo();
+  const goal = makeGoal({ direction: 'decrease', baseline: 110, target: 90 });
+  const first = makeMeasurement({ value: 100 });
+  await repo.put('spheres', makeSphere());
+  await repo.put('goals', goal);
+  await repo.put('measurements', first);
+  const partial = explainGoalProgress(goal, [first]);
+  expect(partial.basis).toContain('Снижение');
+  expect(partial.progress?.percent).toBe(50);
+  await expect(repo.confirmGoalAchievement(goal.id, T0, partial.basis, '')).rejects.toThrow('почему');
+  expect((await repo.loadAll()).goals[0].status).toBe('active');
+
+  const target = { ...first, value: 90, updatedAt: T1 };
+  await repo.put('measurements', target);
+  expect((await repo.loadAll()).goals[0].status).toBe('active');
+  await expect(repo.confirmGoalAchievement(goal.id, T0, partial.basis, 'Результат проверен')).rejects.toThrow('изменились');
+  const achieved = explainGoalProgress(goal, [target]);
+  await repo.confirmGoalAchievement(goal.id, T0, achieved.basis, '');
+  await repo.put('measurements', first);
+  const completed = (await repo.loadAll()).goals[0];
+  expect(completed).toMatchObject({ status: 'completed', achievement: { basis: achieved.basis, reason: '' } });
+  expect(explainGoalProgress(completed, [first]).progress?.percent).toBe(50);
+
+  const legacy = await repo.exportBackup();
+  expect(legacy.schemaVersion).toBe(1);
+  expect((await repo.importBackup(legacy)).goals[0].achievement).toEqual(completed.achievement);
+  await repo.put('reviews', {
+    id: 'review', periodStart: '2026-01-01', asOf: '2026-01-10',
+    createdAt: T0, conclusion: 'Итог', facts: [achieved.basis],
+  });
+  const current = await repo.exportBackup();
+  expect(current.schemaVersion).toBe(2);
+  expect((await repo.importBackup(current)).goals[0].achievement).toEqual(completed.achievement);
 });
 
 describe('repository cascades', () => {

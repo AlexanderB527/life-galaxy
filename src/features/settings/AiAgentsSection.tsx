@@ -1,5 +1,8 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { checkInHref, readCheckInTime, saveCheckInTime } from '../today/checkIn';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useData } from '../../app/store';
+import { plannerInstructions } from '../galaxy/plannerInstructions';
+import { checkPlannerConnection, getPlannerInstruction, savePlannerInstruction, supportsPlannerTransport } from '../galaxy/plannerClient';
 import {
   attachAgentBridge,
   cancelAgentFilePending,
@@ -15,9 +18,12 @@ export function AiAgentsSection() {
   const { data, exportBackup, importBackup } = useData();
   const bridge = useSyncExternalStore(subscribeAgentBridge, getAgentBridgeState, getAgentBridgeState);
   const { supported, connected, pending, note, busy } = bridge;
+  const [plannerStatus, setPlannerStatus] = useState('');
+  const [checkingPlanner, setCheckingPlanner] = useState(false);
+  const [plannerInstruction, setPlannerInstruction] = useState(getPlannerInstruction);
 
   useEffect(() => {
-    attachAgentBridge({ exportBackup, importBackup });
+    attachAgentBridge({ exportBackup, importBackup: (raw) => importBackup(raw, true) });
   }, [exportBackup, importBackup]);
 
   useEffect(() => {
@@ -29,13 +35,70 @@ export function AiAgentsSection() {
     : connected
       ? `Файл подключён: ${connected.fileName} · синхронизация активна.`
       : 'Файл агента не подключён.';
+  const [checkInTime, setCheckInTime] = useState(readCheckInTime);
+  const [checkInStatus, setCheckInStatus] = useState('');
+  function setReminder(time: string) {
+    try {
+      saveCheckInTime(time);
+      setCheckInTime(time);
+      setCheckInStatus(time ? 'Ежедневное напоминание включено.' : 'Ежедневное напоминание выключено.');
+    } catch {
+      setCheckInStatus('Не удалось сохранить время напоминания.');
+    }
+  }
   const statusIsError = note?.kind === 'alert';
 
   return (
     <section className="lg-card daily-stack" data-testid="ai-agents-section" aria-labelledby="ai-agents-title">
       <h2 id="ai-agents-title">AI-агенты</h2>
+      <div className="daily-stack">
+        <h3>Встроенный планировщик</h3>
+        <form className="daily-stack" onSubmit={(event) => {
+          event.preventDefault();
+          setReminder(checkInTime);
+        }}>
+          <label htmlFor="agent-check-in-time">Напоминание «Как прошёл день?»</label>
+          <div className="lg-row">
+            <input id="agent-check-in-time" className="lg-input" type="time" required
+              value={checkInTime} onChange={(event) => setCheckInTime(event.target.value)} />
+            <button type="submit" className="lg-btn">Включить ежедневно</button>
+            <button type="button" className="lg-btn" onClick={() => setReminder('')}>Выключить</button>
+            <a className="lg-btn" href={checkInHref()}>Подвести итоги сейчас</a>
+          </div>
+          {checkInStatus && <p role="status">{checkInStatus}</p>}
+        </form>
+        <details>
+          <summary>Прочитать инструкцию агента</summary>
+          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{plannerInstructions(false, true, true)}</pre>
+        </details>
+        <p className="lg-small">Локальный помощник доступен в разделе «Сегодня» и в созвездиях. В чате галактики сообщение и выбранный контекст отправляются в OpenCode Go по кнопке «Отправить». В остальных чатах доступен предпросмотр.</p>
+        {supportsPlannerTransport() && <button type="button" className="lg-btn" disabled={checkingPlanner} onClick={async () => {
+          setCheckingPlanner(true);
+          try {
+            setPlannerStatus(await checkPlannerConnection());
+          } catch (reason) {
+            setPlannerStatus(reason instanceof Error ? reason.message : String(reason));
+          } finally {
+            setCheckingPlanner(false);
+          }
+        }}>Проверить связь с OpenCode</button>}
+        {supportsPlannerTransport() && <form className="daily-stack" onSubmit={(event) => {
+          event.preventDefault();
+          try {
+            savePlannerInstruction(plannerInstruction);
+            setPlannerStatus('Инструкция сохранена в этом браузере.');
+          } catch {
+            setPlannerStatus('Браузер не разрешил сохранить инструкцию.');
+          }
+        }}>
+          <label htmlFor="planner-instruction">Моя инструкция для DeepSeek</label>
+          <textarea id="planner-instruction" className="lg-input" rows={4} maxLength={500} value={plannerInstruction} onChange={(event) => setPlannerInstruction(event.target.value)} />
+          <button type="submit" className="lg-btn">Сохранить инструкцию</button>
+        </form>}
+        {plannerStatus && <p role="status">{plannerStatus}</p>}
+      </div>
       <p className="lg-small">
-        Локальная интеграция с AI-агентами без облака и сетевых запросов: агенты читают и изменяют ваши данные через
+        Файловый мост работает без облака и сетевых запросов: агенты читают и изменяют ваши данные через
         локальный MCP-сервер или JSON-файл данных.
       </p>
       <div className="daily-stack" style={{ gap: 6 }}>
@@ -46,7 +109,7 @@ export function AiAgentsSection() {
         </p>
         <p className="lg-muted lg-small">
           Инструменты MCP позволяют читать обзор и состояние, создавать и изменять сферы, цели, измерения, задачи,
-          привычки и заметки. Данные остаются локальными: ничего не отправляется в интернет и не синхронизируется между
+          привычки и заметки. При работе через этот мост данные не отправляются в интернет и не синхронизируются между
           устройствами.
         </p>
         <p className="lg-muted lg-small">

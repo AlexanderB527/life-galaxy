@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { useData } from '../../app/store';
 import {
   HORIZON_LABELS,
-  computeGoalProgress,
+  explainGoalProgress,
+  computeTaskStats,
+  getLatestMeasurement,
+  newId,
+  nowIso,
   getQuarterNumber,
   getQuarterRange,
   getTasksInRange,
@@ -28,7 +32,10 @@ function formatProgress(progress: GoalProgress | null): string {
 }
 
 export function ReviewPage() {
-  const { data } = useData();
+  const { data, saveItem } = useData();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const today = toDateKey();
   const [year, setYear] = useState<number>(() => parseDateKey(today).getFullYear());
   const [quarter, setQuarter] = useState<QuarterNumber>(() => getQuarterNumber(today));
@@ -37,6 +44,7 @@ export function ReviewPage() {
 
   const anchor = quarterAnchor(year, quarter);
   const range = getQuarterRange(anchor);
+  const conclusion = drafts[range.start] ?? '';
   const tasks = getTasksInRange(data.tasks, range);
   const sortedTasks = [...tasks].sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date);
@@ -45,6 +53,59 @@ export function ReviewPage() {
   const sphereNames = new Map(data.spheres.map((sphere) => [sphere.id, sphere.name]));
   const goalSphereIds = new Map(data.goals.map((goal) => [goal.id, goal.sphereId]));
   const goals = data.goals.filter((goal) => goal.status !== 'archived');
+  const asOf = range.end < today ? range.end : today;
+  const measurements = data.measurements.filter((entry) => entry.measuredOn <= asOf);
+  const results = goals.map((goal) => {
+    const measurement = goal.metricType === 'numeric'
+      ? getLatestMeasurement(goal.id, measurements)
+      : null;
+    const changedAfterCutoff = (timestamp: string) => {
+      const updatedAt = new Date(timestamp);
+      return !Number.isFinite(updatedAt.getTime()) || toDateKey(updatedAt) > asOf;
+    };
+    const historicalConfigUnknown = asOf < today &&
+      (changedAfterCutoff(goal.updatedAt) || (measurement && changedAfterCutoff(measurement.updatedAt)));
+    if (asOf < range.start) return { goal, progress: null, basis: '' };
+    if (historicalConfigUnknown) {
+      return { goal, progress: null, basis: 'История условий цели или измерений недоступна на дату среза' };
+    }
+    return { goal, ...explainGoalProgress(goal, measurement ? [measurement] : []) };
+  });
+  const reviews = (data.reviews ?? [])
+    .filter((review) => review.periodStart === range.start)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  async function saveReview() {
+    if (saving || !conclusion.trim() || asOf < range.start) return;
+    setSaving(true);
+    setSaveError('');
+    const stats = computeTaskStats(tasks);
+    const facts = [
+      `Текущее состояние задач квартала: ${stats.done} выполнено из ${stats.active}, ${stats.cancelled} отменено`,
+      ...sortedTasks.map((task) =>
+        `${task.date} · ${task.title} · ${task.status === 'done' ? 'Выполнено' : task.status === 'cancelled' ? 'Отменено' : 'В плане'}`,
+      ),
+      ...results.map(({ goal, progress, basis }) =>
+        [goal.title, formatProgress(progress), basis].filter(Boolean).join(' · '),
+      ),
+    ];
+    try {
+      await saveItem('reviews', {
+        id: newId(),
+        periodStart: range.start,
+        asOf,
+        createdAt: nowIso(),
+        facts,
+        conclusion: conclusion.trim(),
+      });
+      setDrafts((previous) => ({ ...previous, [range.start]: '' }));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Не удалось сохранить обзор.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const currentYear = parseDateKey(today).getFullYear();
   const years = new Set<number>();
   for (let offset = -5; offset <= 5; offset += 1) years.add(currentYear + offset);
@@ -140,6 +201,7 @@ export function ReviewPage() {
 
       <section className="lg-card daily-section" data-testid="review-tasks" aria-labelledby="review-tasks-title">
         <h2 id="review-tasks-title">Задачи за квартал</h2>
+        <p className="lg-muted lg-small">Текущий план и статусы задач выбранного квартала.</p>
         <TaskStatsView tasks={tasks} />
         {sortedTasks.length === 0 ? (
           <div className="lg-empty">Задач за выбранный квартал нет — нет данных.</div>
@@ -170,12 +232,13 @@ export function ReviewPage() {
 
       <section className="lg-card daily-section" data-testid="review-goals" aria-labelledby="review-goals-title">
         <h2 id="review-goals-title">Прогресс целей</h2>
+        {asOf >= range.start && <p className="lg-muted lg-small">Срез результата на {asOf}.</p>}
         {goals.length === 0 ? (
           <div className="lg-empty">Целей пока нет — нет данных.</div>
         ) : (
           <ul className="daily-stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {goals.map((goal) => {
-              const progress = computeGoalProgress(goal, data.measurements);
+            {results.map(({ goal, progress, basis }) => {
+
               const sphereName = sphereNames.get(goal.sphereId);
               return (
                 <li
@@ -195,12 +258,52 @@ export function ReviewPage() {
                     {sphereName ? <span>Сфера: {sphereName}</span> : null}
                     <span>Горизонт: {HORIZON_LABELS[goal.horizon]}</span>
                     {progress?.overachieved ? <span>цель перевыполнена</span> : null}
+                    {goal.status === 'completed' && goal.achievement && (
+                      <span>Достижение подтверждено</span>
+                    )}
+                    {basis && <span className="daily-break">{basis}</span>}
                   </div>
                 </li>
               );
             })}
           </ul>
         )}
+      </section>
+      <section className="lg-card daily-section" aria-labelledby="saved-reviews-title">
+        <h2 id="saved-reviews-title">Выводы квартала</h2>
+        {asOf >= range.start && (
+          <form key={range.start} className="daily-stack" onSubmit={(event) => {
+            event.preventDefault();
+            void saveReview();
+          }}>
+            <div className="lg-field">
+              <label htmlFor="review-conclusion">Что продолжить или изменить?</label>
+              <textarea
+                id="review-conclusion"
+                className="lg-textarea"
+                value={conclusion}
+                disabled={saving}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setDrafts((previous) => ({ ...previous, [range.start]: value }));
+                }}
+              />
+            </div>
+            {saveError && <p role="alert" className="lg-error">{saveError}</p>}
+            <button type="submit" className="lg-btn" disabled={saving || !conclusion.trim()}>
+              Сохранить обзор
+            </button>
+          </form>
+        )}
+        {reviews.map((review) => (
+          <details key={review.id} className="lg-card-soft">
+            <summary className="lg-btn">Срез на {review.asOf}</summary>
+            <p className="daily-break">{review.conclusion}</p>
+            <ul>
+              {review.facts.map((fact, index) => <li key={index} className="daily-break">{fact}</li>)}
+            </ul>
+          </details>
+        ))}
       </section>
     </section>
   );

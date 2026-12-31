@@ -112,24 +112,11 @@ describe('validateGoal', () => {
     expect(validateGoal(twoA, [twoA, twoB]).some((e) => e.includes('цикл'))).toBe(true);
   });
 
-  it('requires child horizon strictly smaller than parent horizon, allowing skipped levels', () => {
-    const year = makeGoal({ id: 'p', horizon: 'year' });
-    expect(validateGoal(makeGoal({ id: 'c', horizon: 'year', parentId: 'p' }), [year]).length).toBe(1);
-    expect(
-      validateGoal(makeGoal({ id: 'c', horizon: 'global', parentId: 'p' }), [year]).length,
-    ).toBeGreaterThan(0);
-    expect(validateGoal(makeGoal({ id: 'c', horizon: 'quarter', parentId: 'p' }), [year])).toEqual(
-      [],
-    );
-    expect(validateGoal(makeGoal({ id: 'c', horizon: 'day', parentId: 'p' }), [year])).toEqual([]);
-    const day = makeGoal({ id: 'd', horizon: 'day' });
-    expect(
-      validateGoal(makeGoal({ id: 'c', horizon: 'week', parentId: 'd' }), [day]).length,
-    ).toBeGreaterThan(0);
-    const global = makeGoal({ id: 'gl', horizon: 'global' });
-    expect(validateGoal(makeGoal({ id: 'c', horizon: 'day', parentId: 'gl' }), [global])).toEqual(
-      [],
-    );
+  it('accepts equal, shorter and longer horizons independently of the parent link', () => {
+    const parent = makeGoal({ id: 'p', horizon: 'quarter' });
+    for (const horizon of ['quarter', 'day', 'year'] as const) {
+      expect(validateGoal(makeGoal({ id: 'c', horizon, parentId: 'p' }), [parent])).toEqual([]);
+    }
   });
 
   it('validates dates and date ordering', () => {
@@ -143,14 +130,14 @@ describe('validateGoal', () => {
     ).toEqual([]);
   });
 
-  it("rejects child targetDate later than parent's targetDate", () => {
+  it("allows child targetDate later than parent's targetDate", () => {
     const parent = makeGoal({ id: 'p', horizon: 'year', targetDate: '2026-12-31' });
     expect(
       validateGoal(
         makeGoal({ id: 'c', horizon: 'quarter', parentId: 'p', targetDate: '2027-01-01' }),
         [parent],
-      ).length,
-    ).toBe(1);
+      ),
+    ).toEqual([]);
     expect(
       validateGoal(
         makeGoal({ id: 'c', horizon: 'quarter', parentId: 'p', targetDate: '2026-12-31' }),

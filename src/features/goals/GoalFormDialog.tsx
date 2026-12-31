@@ -1,8 +1,10 @@
 import { useId, useState, type FormEvent } from 'react';
 import {
   HORIZON_LABELS,
-  HORIZON_ORDER,
-  computeGoalProgress,
+  isGoalScheduled,
+  plannedGoalStart,
+  toDateKey,
+  explainGoalProgress,
   goalSubtreeIds,
   newId,
   nowIso,
@@ -17,6 +19,8 @@ import {
 } from '../../domain';
 import { useData } from '../../app/store';
 import { Modal } from '../galaxy/Modal';
+import { GoalProgressDetails } from './GoalProgressDetails';
+import { StageList } from './StageList';
 
 interface GoalFormDialogProps {
   sphere: Sphere;
@@ -26,6 +30,9 @@ interface GoalFormDialogProps {
   presetHorizon?: Horizon;
   onClose: () => void;
   onSaved?: (goal: Goal) => void;
+  onAgent?: () => void;
+  onChild?: () => void;
+  returnFocus?: () => HTMLElement | SVGElement | null;
 }
 
 interface FormState {
@@ -49,14 +56,12 @@ interface FormState {
 
 const HORIZON_OPTIONS: Horizon[] = ['global', 'year', 'quarter', 'month', 'week', 'day'];
 
-function parentCandidates(allGoals: Goal[], goalId: string, horizon: Horizon): Goal[] {
+function parentCandidates(allGoals: Goal[], goalId: string): Goal[] {
   const excluded = new Set<string>();
   if (allGoals.some((item) => item.id === goalId)) {
     for (const id of goalSubtreeIds(allGoals, goalId)) excluded.add(id);
   }
-  return allGoals.filter(
-    (item) => !excluded.has(item.id) && HORIZON_ORDER[item.horizon] < HORIZON_ORDER[horizon],
-  );
+  return allGoals.filter((item) => !excluded.has(item.id));
 }
 
 function parseNumberField(raw: string): number | null {
@@ -73,6 +78,9 @@ export function GoalFormDialog({
   presetHorizon,
   onClose,
   onSaved,
+  onAgent,
+  onChild,
+  returnFocus,
 }: GoalFormDialogProps) {
   const { data, saveItem } = useData();
   const allGoals = data?.goals ?? [];
@@ -102,7 +110,10 @@ export function GoalFormDialog({
       : [{ id: newId(), title: '', completed: false }],
   }));
   const [errors, setErrors] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [stagePending, setStagePending] = useState(false);
+  const busy = saving || stagePending;
+  const [dirty, setDirty] = useState(false);
 
   const fieldId = (name: string) => `${uid}-${name}`;
 
@@ -110,14 +121,6 @@ export function GoalFormDialog({
     setValues((prev) => ({ ...prev, [key]: value }));
   }
 
-  function changeHorizon(horizon: Horizon) {
-    setValues((prev) => {
-      const candidates = parentCandidates(allGoals, goalId, horizon);
-      const parentStillValid =
-        prev.parentId !== '' && candidates.some((item) => item.id === prev.parentId);
-      return { ...prev, horizon, parentId: parentStillValid ? prev.parentId : '' };
-    });
-  }
 
   function changeMetric(metricType: GoalMetricType) {
     setValues((prev) => ({
@@ -131,6 +134,7 @@ export function GoalFormDialog({
   }
 
   function addStage() {
+    setDirty(true);
     setValues((prev) => ({
       ...prev,
       stages: [...prev.stages, { id: newId(), title: '', completed: false }],
@@ -138,6 +142,7 @@ export function GoalFormDialog({
   }
 
   function removeStage(stageId: string) {
+    setDirty(true);
     setValues((prev) => ({ ...prev, stages: prev.stages.filter((stage) => stage.id !== stageId) }));
   }
 
@@ -152,16 +157,18 @@ export function GoalFormDialog({
     event.preventDefault();
     if (busy) return;
     const now = nowIso();
+    const savedCompletion = new Map(goal?.stages.map((stage) => [stage.id, stage.completed]));
     const preparedStages = values.stages.map((stage) => ({
       id: stage.id || newId(),
       title: stage.title.trim(),
-      completed: stage.completed,
+      completed: savedCompletion.get(stage.id) ?? stage.completed,
     }));
     // Creating from a star only needs a title: blank starter stage rows are ignored.
     const stages = isCreate
       ? preparedStages.filter((stage) => stage.title !== '')
       : preparedStages;
     const candidate: Goal = {
+      ...goal,
       id: goalId,
       sphereId: sphere.id,
       parentId: values.parentId === '' ? null : values.parentId,
@@ -202,16 +209,28 @@ export function GoalFormDialog({
     }
   }
 
-  const candidates = parentCandidates(allGoals, goalId, values.horizon);
+  const candidates = parentCandidates(allGoals, goalId);
+  const parent = candidates.find((item) => item.id === values.parentId);
+  const exceedsParentDeadline = parent?.targetDate && values.targetDate > parent.targetDate;
+  const hasLaterChildren = values.targetDate && allGoals.some(
+    (item) => item.parentId === goalId && item.targetDate && item.targetDate > values.targetDate,
+  );
   const parentValue = candidates.some((item) => item.id === values.parentId) ? values.parentId : '';
-  const progress = goal ? computeGoalProgress(goal, data?.measurements ?? []) : null;
+  const result = goal ? explainGoalProgress(goal, data?.measurements ?? []) : null;
+  const progress = result?.progress;
 
   return (
-    <Modal labelledBy={titleId} onClose={onClose} className="gx-modal--wide">
+    <Modal labelledBy={titleId} onClose={onClose} returnFocus={returnFocus} className="gx-modal--wide">
       <h2 id={titleId} className="gx-modal-title">
         {goal ? 'Редактировать цель' : 'Новая цель'}
       </h2>
-      <form data-testid="goal-form" className="gx-form" onSubmit={handleSubmit} noValidate>
+      {goal?.metricType === 'stages' && goal.stages.length > 0 && (
+        <section aria-label="Выполнение этапов">
+          <h3>Выполнение этапов</h3>
+          <StageList goal={goal} disabled={saving} onPending={setStagePending} />
+        </section>
+      )}
+      <form data-testid="goal-form" className="gx-form" onSubmit={handleSubmit} onChange={() => setDirty(true)} noValidate>
         {errors.length > 0 && (
           <div role="alert" className="gx-form-errors lg-error">
             {errors.map((message, index) => (
@@ -221,6 +240,8 @@ export function GoalFormDialog({
         )}
 
         <div className="goal-form-progress-row">
+          {onAgent && <button type="button" className="lg-btn" disabled={dirty || busy} title={dirty ? 'Сначала сохраните правки' : undefined} onClick={onAgent}>Чат цели</button>}
+          {onChild && <button type="button" className="lg-btn" disabled={dirty || busy} onClick={onChild}>+ Подцель</button>}
           <span className="goal-form-progress-caption">Прогресс</span>
           <strong data-testid="goal-form-progress" className="goal-form-progress-value">
             {progress ? `${Math.round(progress.percent)}%` : 'нет данных'}
@@ -228,6 +249,17 @@ export function GoalFormDialog({
           </strong>
         </div>
 
+        {goal && isGoalScheduled(goal, toDateKey()) && <p>На рукаве до {plannedGoalStart(goal)}</p>}
+
+        {goal && result && (
+          <GoalProgressDetails goal={goal} {...result} disabled={dirty || busy} onConfirmed={onClose} />
+        )}
+
+        {goal?.status === 'active' && !isGoalScheduled(goal, toDateKey()) && !dirty && (
+          <a className="lg-btn" href={`#/today?goal=${encodeURIComponent(goal.id)}`}>
+            Запланировать действие
+          </a>
+        )}
         <div className="gx-form-grid">
           <div className="lg-field gx-field-wide">
             <label htmlFor={fieldId('title')}>Название</label>
@@ -300,7 +332,7 @@ export function GoalFormDialog({
               id={fieldId('horizon')}
               className="lg-select"
               value={values.horizon}
-              onChange={(event) => changeHorizon(event.target.value as Horizon)}
+              onChange={(event) => update('horizon', event.target.value as Horizon)}
             >
               {HORIZON_OPTIONS.map((horizon) => (
                 <option key={horizon} value={horizon}>
@@ -336,7 +368,10 @@ export function GoalFormDialog({
               onChange={(event) => update('status', event.target.value as GoalStatus)}
             >
               <option value="active">Активна</option>
-              <option value="completed">Завершена</option>
+              {goal?.status === 'completed' && (
+                <option value="completed">{goal.achievement ? 'Достигнута' : 'Завершена'}</option>
+              )}
+              {goal?.status === 'reserve' && <option value="reserve">В резерве</option>}
               <option value="archived">В архиве</option>
             </select>
           </div>
@@ -414,8 +449,15 @@ export function GoalFormDialog({
               className="lg-input"
               type="date"
               value={values.targetDate}
+              aria-describedby={exceedsParentDeadline || hasLaterChildren ? fieldId('deadline-warning') : undefined}
               onChange={(event) => update('targetDate', event.target.value)}
             />
+            {(exceedsParentDeadline || hasLaterChildren) && (
+              <p id={fieldId('deadline-warning')} className="lg-muted lg-small" role="status">
+                {exceedsParentDeadline && 'Срок этой цели позже срока родительской цели. '}
+                {hasLaterChildren && 'У этой цели есть подцели с более поздним сроком.'}
+              </p>
+            )}
           </div>
         </div>
 

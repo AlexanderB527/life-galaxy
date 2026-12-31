@@ -159,7 +159,7 @@ function makeTask(sphereId: string | null): Task {
 
 async function seedLegacyDb(
   dbName: string,
-  version: 1 | 2,
+  version: 1 | 2 | 3,
   options: {
     spheres: Sphere[];
     goals?: Goal[];
@@ -235,7 +235,7 @@ describe('IndexedDB v2 -> v3 migration (6 v1.5 default spheres)', () => {
     expectNewSixSpheres(snapshot.spheres);
 
     const raw = await openDB(dbName);
-    expect(await raw.get('meta', 'schemaVersion')).toBe(3);
+    expect(await raw.get('meta', 'schemaVersion')).toBe(4);
     expect(await raw.get('meta', 'seeded')).toBe(true);
     raw.close();
 
@@ -313,7 +313,7 @@ describe('IndexedDB v2 -> v3 migration (6 v1.5 default spheres)', () => {
       expectSpheresUnchanged(snapshot.spheres, spheres);
 
       const raw = await openDB(dbName);
-      expect(await raw.get('meta', 'schemaVersion'), testCase.label).toBe(3);
+      expect(await raw.get('meta', 'schemaVersion'), testCase.label).toBe(4);
       raw.close();
     }
   });
@@ -340,7 +340,7 @@ describe('IndexedDB v2 -> v3 migration (6 v1.5 default spheres)', () => {
       if (testCase.extra.tasks) expect(snapshot.tasks).toEqual(testCase.extra.tasks);
 
       const raw = await openDB(dbName);
-      expect(await raw.get('meta', 'schemaVersion'), testCase.label).toBe(3);
+      expect(await raw.get('meta', 'schemaVersion'), testCase.label).toBe(4);
       raw.close();
     }
   });
@@ -356,7 +356,7 @@ describe('IndexedDB v1 -> v3 sequential migration', () => {
     expectNewSixSpheres(snapshot.spheres);
 
     const raw = await openDB(dbName);
-    expect(await raw.get('meta', 'schemaVersion')).toBe(3);
+    expect(await raw.get('meta', 'schemaVersion')).toBe(4);
     expect(await raw.get('meta', 'seeded')).toBe(true);
     raw.close();
   });
@@ -423,7 +423,7 @@ describe('IndexedDB v1 -> v3 sequential migration', () => {
       expectSpheresUnchanged(snapshot.spheres, spheres);
 
       const raw = await openDB(dbName);
-      expect(await raw.get('meta', 'schemaVersion'), testCase.label).toBe(3);
+      expect(await raw.get('meta', 'schemaVersion'), testCase.label).toBe(4);
       raw.close();
     }
   });
@@ -458,4 +458,52 @@ describe('IndexedDB v1 -> v3 sequential migration', () => {
     expectNewSixSpheres(snapshot.spheres);
     expect(snapshot.notes).toEqual([note]);
   });
+});
+
+
+it('opens an existing v3 profile and round-trips v1 and v2 backups', async () => {
+  const dbName = `reviews-v3-${crypto.randomUUID()}`;
+  const spheres = makeV1Spheres();
+  const note = makeNote(spheres[0].id);
+  const parent = { ...makeGoal(spheres[0].id), id: 'legacy-parent', horizon: 'year' as const };
+  const child = {
+    ...makeGoal(spheres[1].id),
+    id: 'legacy-child',
+    horizon: 'quarter' as const,
+    parentId: parent.id,
+  };
+  await seedLegacyDb(dbName, 3, { spheres, goals: [parent, child], notes: [note] });
+  const repo = await createRepository({ dbName });
+  const legacy = await repo.exportBackup();
+  expect(legacy.schemaVersion).toBe(1);
+  expect(legacy.data.notes).toEqual([note]);
+  expect(legacy.data.goals).toEqual([child, parent]);
+  const sameHorizon = { ...child, horizon: parent.horizon };
+  await repo.put('goals', sameHorizon);
+  expect(legacy.data.spheres.map((sphere) => sphere.id).sort()).toEqual(
+    spheres.map((sphere) => sphere.id).sort(),
+  );
+
+  const review = {
+    id: 'quarter-review',
+    periodStart: '2026-01-01',
+    asOf: '2026-03-31',
+    createdAt: T0,
+    conclusion: 'Продолжить измерения',
+    facts: ['Цель · 25%'],
+  };
+  await repo.put('reviews', review);
+  const expanded = await repo.exportBackup();
+  expect(expanded.schemaVersion).toBe(2);
+  expect(expanded.data.goals).toEqual([sameHorizon, parent]);
+  const sameHorizonV1 = { ...legacy, data: { ...legacy.data, goals: [sameHorizon, parent] } };
+
+  await expect(repo.importBackup(legacy, true)).rejects.toThrow('явный импорт');
+  const invalid = { ...expanded, data: { ...expanded.data, reviews: [review, review] } };
+  await expect(repo.importBackup(invalid)).rejects.toThrow('дублирующийся');
+  expect((await repo.loadAll()).reviews).toEqual([review]);
+
+  expect(await repo.importBackup(legacy)).toEqual(legacy.data);
+  expect(await repo.importBackup(sameHorizonV1)).toEqual(sameHorizonV1.data);
+  expect(await repo.importBackup(expanded)).toEqual(expanded.data);
 });

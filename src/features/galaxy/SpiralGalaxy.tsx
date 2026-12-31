@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Goal, Horizon, Sphere } from '../../domain';
+import { useEffect, useRef } from 'react';
+import { isGoalOnArm, toDateKey, type Goal, type Horizon, type Sphere } from '../../domain';
 import {
   CONSTELLATION_BASE_SCALE,
   EMPTY_HINT,
@@ -10,12 +10,11 @@ import {
   buildConstellationSystem,
   buildMapGoalLayout,
   computeSystemZoom,
-  nextHorizonAfter,
   patternFor,
   spiralArmPath,
+  spiralArmPoint,
   spiralNodePlacement,
 } from './spiralGeometry';
-import { GoalFormDialog } from '../goals/GoalFormDialog';
 
 interface SpiralGalaxyProps {
   spheres: Sphere[];
@@ -23,7 +22,10 @@ interface SpiralGalaxyProps {
   selectedSphereId: string | null;
   selectedGoalId: string | null;
   onSelectSphere: (sphereId: string) => void;
-  onSelectGoal: (goalId: string, sphereId?: string) => void;
+  onOpenGoal: (goal: Goal) => void;
+  onCreateGoal: (parentId: string | null, horizon: Horizon) => void;
+  onSelectArm: (sphereId: string) => void;
+  onAgent: (sphereId?: string, goalId?: string) => void;
 }
 
 interface BackgroundStar {
@@ -67,13 +69,11 @@ export function SpiralGalaxy({
   selectedSphereId,
   selectedGoalId,
   onSelectSphere,
-  onSelectGoal,
+  onOpenGoal,
+  onCreateGoal,
+  onSelectArm,
+  onAgent,
 }: SpiralGalaxyProps) {
-  const [goalForm, setGoalForm] = useState<
-    | { mode: 'edit'; goal: Goal }
-    | { mode: 'create'; parentId: string | null; horizon: Horizon }
-    | null
-  >(null);
   const prevSphereRef = useRef<string | null | undefined>(undefined);
   // Animate only when the selected sphere changes; goal changes inside the zoomed
   // system snap to the recalculated bbox immediately so new stars are never transiently clipped.
@@ -82,15 +82,6 @@ export function SpiralGalaxy({
   useEffect(() => {
     prevSphereRef.current = selectedSphereId;
   }, [selectedSphereId]);
-
-  function selectGoal(goalId: string, sphereId?: string) {
-    onSelectGoal(goalId, sphereId ?? selectedSphereId ?? undefined);
-  }
-
-  function openEditGoal(goal: Goal, sphereId?: string) {
-    selectGoal(goal.id, sphereId);
-    setGoalForm({ mode: 'edit', goal });
-  }
 
   const total = spheres.length;
   const placements = spheres.map((sphere, index) => ({
@@ -103,8 +94,9 @@ export function SpiralGalaxy({
   const selectedSphere = selectedEntry?.sphere ?? null;
   const selectedPlacement = selectedEntry?.placement ?? null;
 
+  const today = toDateKey();
   const sphereGoals = selectedSphere
-    ? goals.filter((goal) => goal.sphereId === selectedSphere.id)
+    ? goals.filter((goal) => goal.sphereId === selectedSphere.id && goal.status !== 'archived' && !isGoalOnArm(goal, today))
     : [];
   const system = selectedSphere
     ? buildConstellationSystem(sphereGoals, selectedSphere.name)
@@ -125,9 +117,9 @@ export function SpiralGalaxy({
     }
   }
 
-  const mapSystems = placements.map(({ sphere, placement }) => {
+  const mapSystems = selectedSphere ? [] : placements.map(({ sphere, placement }) => {
     const sphereMapGoals = goals.filter(
-      (goal) => goal.sphereId === sphere.id && goal.status !== 'archived',
+      (goal) => goal.sphereId === sphere.id && goal.status !== 'archived' && !isGoalOnArm(goal, today),
     );
     return { sphere, placement, layout: buildMapGoalLayout(sphereMapGoals) };
   });
@@ -143,12 +135,13 @@ export function SpiralGalaxy({
   }
 
   const showSystemActions = Boolean(selectedSphere && selectedPlacement && system);
+  const dense = sphereGoals.length > 4;
 
   return (
     <>
       <div className="spiral-galaxy-wrap">
         <div
-          className="galaxy-map spiral-map"
+          className={`galaxy-map spiral-map${dense ? ' is-dense' : ''}`}
           data-testid="galaxy-map"
           role="group"
           aria-label="Спиральная галактика сфер жизни"
@@ -171,6 +164,9 @@ export function SpiralGalaxy({
                 <stop offset="30%" stopColor="#b7a0ff" stopOpacity="0.5" />
                 <stop offset="100%" stopColor="#7761cb" stopOpacity="0" />
               </radialGradient>
+              <filter id="spiral-arm-haze" x="-35%" y="-35%" width="170%" height="170%">
+                <feGaussianBlur stdDeviation="8" />
+              </filter>
             </defs>
 
             <rect width={SPIRAL_VIEWBOX.width} height={SPIRAL_VIEWBOX.height} fill="#070c1a" />
@@ -197,7 +193,7 @@ export function SpiralGalaxy({
               data-zoom-scale={zoom.scale.toFixed(3)}
               style={{ transform: zoomTransform, transition: animateZoom ? undefined : 'none' }}
             >
-              <g className="spiral-arms" aria-hidden="true">
+              {!selectedSphere && <g className="spiral-arms">
                 {ORBIT_RADII.map((radius) => (
                   <circle
                     key={radius}
@@ -211,26 +207,40 @@ export function SpiralGalaxy({
                     strokeDasharray="2 8"
                   />
                 ))}
-                {placements.map(({ sphere, index }) => {
+                {placements.map(({ sphere, index, placement }) => {
                   const d = spiralArmPath(index, total);
                   return (
-                    <g key={sphere.id} className="spiral-arm-group">
+                    <g key={sphere.id} className="spiral-arm-group" role="button"
+                      tabIndex={0} aria-label={`Рукав: ${sphere.name}`}
+                      onClick={() => onSelectArm(sphere.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onSelectArm(sphere.id);
+                        }
+                      }}>
+                      <path d={d} fill="none" stroke="transparent" strokeWidth="56" className="spiral-arm-hit" />
                       <path
                         d={d}
                         fill="none"
                         stroke={sphere.color}
-                        strokeOpacity="0.07"
-                        strokeWidth="26"
+                        strokeOpacity="0.22"
+                        strokeWidth="42"
                         strokeLinecap="round"
+                        filter="url(#spiral-arm-haze)"
                       />
                       <path
                         d={d}
                         fill="none"
                         stroke={sphere.color}
                         strokeOpacity="0.16"
-                        strokeWidth="9"
+                        strokeWidth="23"
                         strokeLinecap="round"
                       />
+                      {Array.from({ length: 28 }, (_, star) => {
+                        const point = spiralArmPoint(placement.angleDeg, .16 + (star % 14) / 18, (star * 13 % 34) - 17);
+                        return <circle key={star} cx={point.x} cy={point.y} r={star % 6 === 0 ? 1.65 : .8} fill={sphere.color} opacity=".56" />;
+                      })}
                       <path
                         className="spiral-arm-path"
                         data-testid="spiral-arm"
@@ -247,32 +257,10 @@ export function SpiralGalaxy({
                     </g>
                   );
                 })}
-              </g>
+                <circle cx={SPIRAL_CENTER.x} cy={SPIRAL_CENTER.y} r="74" fill="url(#spiral-core-glow)" pointerEvents="none" />
+              </g>}
 
-              <g className="spiral-core" aria-hidden="true">
-                <circle cx={SPIRAL_CENTER.x} cy={SPIRAL_CENTER.y} r="74" fill="url(#spiral-core-glow)" />
-                <circle cx={SPIRAL_CENTER.x} cy={SPIRAL_CENTER.y} r="22" fill="#141c38" opacity="0.85" />
-                <text
-                  className="spiral-core-title"
-                  x={SPIRAL_CENTER.x}
-                  y={SPIRAL_CENTER.y - 2}
-                  textAnchor="middle"
-                  fill="#f0f4ff"
-                >
-                  Моя жизнь
-                </text>
-                <text
-                  className="spiral-core-subtitle"
-                  x={SPIRAL_CENTER.x}
-                  y={SPIRAL_CENTER.y + 14}
-                  textAnchor="middle"
-                  fill="#c0cceb"
-                >
-                  Стратегия
-                </text>
-              </g>
-
-              {placements.map(({ sphere, placement }) => {
+              {(selectedEntry ? [selectedEntry] : placements).map(({ sphere, placement }) => {
                 const selected = sphere.id === selectedSphereId;
                 const pattern = patternFor(sphere.patternIndex);
                 const description = sphere.description.trim();
@@ -452,11 +440,11 @@ export function SpiralGalaxy({
                         tabIndex={0}
                         aria-label={`Цель: ${node.goal.title}`}
                         aria-pressed={selected}
-                        onClick={() => openEditGoal(node.goal, sphere.id)}
+                        onClick={() => onOpenGoal(node.goal)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            openEditGoal(node.goal, sphere.id);
+                            onOpenGoal(node.goal);
                           }
                         }}
                       >
@@ -466,14 +454,14 @@ export function SpiralGalaxy({
                         <circle
                           className="constellation-star-glow"
                           r="6.5"
-                          fill={sphere.color}
+                          fill={node.goal.dailyPlan ? '#78edab' : sphere.color}
                           opacity="0.32"
                         />
                         <circle
                           className="constellation-star-core"
                           r="3.2"
-                          fill="#f4f7ff"
-                          stroke={sphere.color}
+                          fill={node.goal.dailyPlan ? '#78edab' : '#f4f7ff'}
+                          stroke={node.goal.dailyPlan ? '#78edab' : sphere.color}
                           strokeWidth="1.3"
                         />
                         {selected && (
@@ -584,11 +572,11 @@ export function SpiralGalaxy({
                         tabIndex={0}
                         aria-label={`Цель: ${node.goal.title}`}
                         aria-pressed={selectedGoal}
-                        onClick={() => openEditGoal(node.goal, selectedSphere.id)}
+                        onClick={() => onOpenGoal(node.goal)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            openEditGoal(node.goal, selectedSphere.id);
+                            onOpenGoal(node.goal);
                           }
                         }}
                       >
@@ -597,14 +585,14 @@ export function SpiralGalaxy({
                         <circle
                           className="goal-star-glow"
                           r="10"
-                          fill={selectedSphere.color}
+                          fill={node.goal.dailyPlan ? '#78edab' : selectedSphere.color}
                           opacity="0.24"
                         />
                         <circle
                           className="goal-star-core"
                           r="4.2"
-                          fill="#f4f7ff"
-                          stroke={selectedSphere.color}
+                          fill={node.goal.dailyPlan ? '#78edab' : '#f4f7ff'}
+                          stroke={node.goal.dailyPlan ? '#78edab' : selectedSphere.color}
                           strokeWidth="1.8"
                         />
                         {selectedGoal && (
@@ -630,7 +618,10 @@ export function SpiralGalaxy({
                       fill="#e5ebff"
                       aria-hidden="true"
                     >
-                      {node.labelText}
+                      {dense ? <>
+                        <tspan className="full-star-title">{node.labelText}</tspan>
+                        <tspan className="short-star-title">{node.labelText.length > 8 ? node.labelText.slice(0, 7).trimEnd() + '…' : node.labelText}</tspan>
+                      </> : node.labelText}
                     </text>
                   ))}
                 </g>
@@ -638,8 +629,27 @@ export function SpiralGalaxy({
             </g>
           </svg>
 
+          {!selectedSphere && (
+            <button type="button" className="node-add-btn galaxy-agent" aria-label="Агент"
+              title="Открыть чат и выбрать сферу" onClick={() => onAgent()}>
+              <span>Агент</span>
+              <small>Моя жизнь</small>
+            </button>
+          )}
           {showSystemActions && selectedPlacement && system && (
             <div className="spiral-node-actions" aria-label="Действия с целями созвездия">
+              {selectedSphere && (
+                <button
+                  type="button"
+                  className="node-add-btn constellation-agent"
+                  aria-label="Агент"
+                  title={`Чат со сферой «${selectedSphere.name}»`}
+                  style={overlayPosition(selectedPlacement.x, selectedPlacement.y, 0, 0)}
+                  onClick={() => onAgent(selectedSphere.id)}
+                >
+                  Агент
+                </button>
+              )}
               <button
                 type="button"
                 className="node-add-btn node-add-btn--root"
@@ -649,18 +659,14 @@ export function SpiralGalaxy({
                 style={overlayPosition(
                   selectedPlacement.x,
                   selectedPlacement.y,
-                  BUTTON_OFFSET_PX,
+                  54,
                   0,
                 )}
-                onClick={() =>
-                  setGoalForm({ mode: 'create', parentId: null, horizon: 'quarter' })
-                }
+                onClick={() => onCreateGoal(null, 'quarter')}
               >
                 +
               </button>
-              {system.nodes.map((node) => {
-                const childHorizon = nextHorizonAfter(node.goal.horizon);
-                if (childHorizon === null) return null;
+              {!dense && system.nodes.map((node) => {
                 const length = Math.hypot(node.x, node.y) || 1;
                 const ux = node.x / length;
                 const uy = node.y / length;
@@ -682,13 +688,7 @@ export function SpiralGalaxy({
                       dx,
                       dy,
                     )}
-                    onClick={() =>
-                      setGoalForm({
-                        mode: 'create',
-                        parentId: node.goal.id,
-                        horizon: childHorizon,
-                      })
-                    }
+                    onClick={() => onCreateGoal(node.goal.id, node.goal.horizon)}
                   >
                     +
                   </button>
@@ -697,28 +697,13 @@ export function SpiralGalaxy({
             </div>
           )}
         </div>
+        {dense && system && selectedSphere && <details className="zoom-goal-list">
+          <summary>Все цели сферы · {system.nodes.length}</summary>
+          {system.nodes.map(node => <button key={node.goal.id} type="button" className="lg-btn"
+            onClick={() => onOpenGoal(node.goal)}>{node.goal.title}</button>)}
+        </details>}
       </div>
 
-      {goalForm && selectedSphere && goalForm.mode === 'edit' && (
-        <GoalFormDialog
-          key={`edit-${goalForm.goal.id}`}
-          sphere={selectedSphere}
-          goal={goalForm.goal}
-          onClose={() => setGoalForm(null)}
-          onSaved={(saved) => selectGoal(saved.id, selectedSphere.id)}
-        />
-      )}
-
-      {goalForm && selectedSphere && goalForm.mode === 'create' && (
-        <GoalFormDialog
-          key={`create-${goalForm.parentId ?? 'root'}-${goalForm.horizon}`}
-          sphere={selectedSphere}
-          presetParentId={goalForm.parentId}
-          presetHorizon={goalForm.horizon}
-          onClose={() => setGoalForm(null)}
-          onSaved={(saved) => selectGoal(saved.id, selectedSphere.id)}
-        />
-      )}
     </>
   );
 }

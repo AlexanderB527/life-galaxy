@@ -1,11 +1,17 @@
 import { openDB, type IDBPDatabase, type IDBPTransaction } from 'idb';
+import { scopeVersion, type PlannerChange } from '../domain/plannerChanges';
 import {
+  changeTaskStatus,
   createBackup,
+  createTask,
+  dailyGoalFromDraft,
+  explainGoalProgress,
   goalSubtreeIds,
   newId,
   nowIso,
   validateBackup,
   DEFAULT_SPHERE_PRESETS,
+  type DailyGoalDraft,
 } from '../domain';
 import type {
   Backup,
@@ -22,6 +28,7 @@ import type {
   Task,
 } from '../domain/types';
 import { createTabSyncSender, registerTabSyncSource } from './tabSync';
+import { goalDraftKey } from '../domain/dotGoals';
 
 export interface RepositoryOptions {
   /** Override IndexedDB database name (tests). */
@@ -30,12 +37,20 @@ export interface RepositoryOptions {
 
 export interface Repository {
   loadAll(): Promise<DataSnapshot>;
+  appendDotGoals(goals: Goal[]): Promise<number>;
+  applyPlannerChange(change: PlannerChange | PlannerChange[]): Promise<void>;
+  saveDailyGoal(draft: DailyGoalDraft, expectedStatus?: Goal['status']): Promise<void>;
+  completeDailyGoal(id: ID): Promise<void>;
+  confirmGoalAchievement(id: ID, expectedUpdatedAt: string, expectedBasis: string, reason: string): Promise<void>;
+  markGoalStage(id: ID, stageId: ID, completed: boolean): Promise<void>;
+  markDailySubgoal(id: ID, stageId: ID, completed: boolean): Promise<void>;
   put<K extends CollectionName>(collection: K, item: CollectionItem<K>): Promise<void>;
   putMany<K extends CollectionName>(collection: K, items: CollectionItem<K>[]): Promise<void>;
   remove(collection: CollectionName, id: ID): Promise<void>;
+  cancelRoutine(routineId: ID, from: string): Promise<void>;
   exportBackup(): Promise<Backup>;
   /** Validates and atomically replaces all data. Throws Error with a readable message; on failure existing data stays untouched. */
-  importBackup(raw: unknown): Promise<DataSnapshot>;
+  importBackup(raw: unknown, fromAgentFile?: boolean): Promise<DataSnapshot>;
   /** Deletes goal, all descendant goals, their measurements and linked tasks; unlinks notes. */
   deleteGoalCascade(goalId: ID): Promise<void>;
   /** Deletes sphere, all its goals (cascade), their measurements/tasks; unlinks notes. */
@@ -45,9 +60,9 @@ export interface Repository {
 }
 
 const DEFAULT_DB_NAME = 'life-galaxy';
-const DB_VERSION = 3;
-/** IndexedDB meta schema version (independent from backup SCHEMA_VERSION = 1). */
-const META_SCHEMA_VERSION = 3;
+const DB_VERSION = 4;
+/** IndexedDB meta schema version (independent from the backup format version). */
+const META_SCHEMA_VERSION = 4;
 const COLLECTIONS = [
   'spheres',
   'goals',
@@ -56,6 +71,7 @@ const COLLECTIONS = [
   'habits',
   'habitDays',
   'notes',
+  'reviews',
 ] as const;
 
 /** v1 default spheres (before the Life Wheel sample); used only to detect untouched seeds. */
@@ -262,7 +278,7 @@ async function ensureSeeded(db: IDBPDatabase): Promise<void> {
 
 async function loadAll(db: IDBPDatabase): Promise<DataSnapshot> {
   const tx = db.transaction([...COLLECTIONS], 'readonly');
-  const [spheres, goals, measurements, tasks, habits, habitDays, notes] = await Promise.all([
+  const [spheres, goals, measurements, tasks, habits, habitDays, notes, reviews] = await Promise.all([
     tx.objectStore('spheres').getAll(),
     tx.objectStore('goals').getAll(),
     tx.objectStore('measurements').getAll(),
@@ -270,9 +286,10 @@ async function loadAll(db: IDBPDatabase): Promise<DataSnapshot> {
     tx.objectStore('habits').getAll(),
     tx.objectStore('habitDays').getAll(),
     tx.objectStore('notes').getAll(),
+    tx.objectStore('reviews').getAll(),
   ]);
   await tx.done;
-  return { spheres, goals, measurements, tasks, habits, habitDays, notes };
+  return { spheres, goals, measurements, tasks, habits, habitDays, notes, ...(reviews.length ? { reviews } : {}) };
 }
 
 async function put<K extends CollectionName>(
@@ -305,7 +322,7 @@ async function exportBackup(db: IDBPDatabase): Promise<Backup> {
   return createBackup(await loadAll(db));
 }
 
-async function importBackup(db: IDBPDatabase, raw: unknown): Promise<DataSnapshot> {
+async function importBackup(db: IDBPDatabase, raw: unknown, fromAgentFile = false): Promise<DataSnapshot> {
   const validation = validateBackup(raw);
   if (!validation.ok) {
     throw new Error(validation.errors.join('; '));
@@ -315,10 +332,13 @@ async function importBackup(db: IDBPDatabase, raw: unknown): Promise<DataSnapsho
   // Mark tx.done as handled so aborting a failed import does not surface as an unhandled rejection.
   tx.done.catch(() => undefined);
   try {
+    if (fromAgentFile && (validation.backup.schemaVersion === 2 || await tx.objectStore('reviews').count())) {
+      throw new Error('Для данных с сохранёнными обзорами используйте явный импорт и экспорт JSON.');
+    }
     for (const collection of COLLECTIONS) {
       const store = tx.objectStore(collection);
       await store.clear();
-      for (const item of data[collection]) {
+      for (const item of data[collection] ?? []) {
         await store.put(item);
       }
     }
@@ -429,6 +449,7 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
   const dbName = options?.dbName ?? DEFAULT_DB_NAME;
   const db = await openDB(dbName, DB_VERSION, {
     upgrade(db, oldVersion, _newVersion, tx) {
+      db.createObjectStore('reviews', { keyPath: 'id' });
       // v1: one object store per collection + a key-value meta store.
       if (oldVersion < 1) {
         db.createObjectStore('spheres', { keyPath: 'id' });
@@ -451,14 +472,147 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
           }
         });
       }
-      // Future versions: add explicit ordered migration branches, e.g.
-      // if (oldVersion >= 3 && oldVersion < 4) { /* migrate */ }
+      if (oldVersion === 3) void tx.objectStore('meta').put(META_SCHEMA_VERSION, 'schemaVersion');
+
     },
   });
   await ensureSeeded(db);
   const tabSync = createTabSyncSender();
+
+  async function markStage(id: ID, stageId: ID, completed: boolean, dailyOnly: boolean) {
+    const tx = db.transaction('goals', 'readwrite');
+    const goal: Goal | undefined = await tx.store.get(id);
+    if (!goal || (dailyOnly && (!goal.dailyPlan || goal.status !== 'active')) || !goal.stages.some((stage) => stage.id === stageId)) {
+      throw new Error('Этап больше недоступен');
+    }
+    const stages = goal.stages.map((stage) => stage.id === stageId ? { ...stage, completed } : stage);
+    await Promise.all([tx.store.put({ ...goal, stages, updatedAt: nowIso() }), tx.done]);
+    tabSync.notify();
+  }
+
   const repository: Repository = {
     loadAll: () => loadAll(db),
+    appendDotGoals: async (drafts) => {
+      const tx = db.transaction(['spheres', 'goals'], 'readwrite');
+      const store = tx.objectStore('goals');
+      const [existing, spheres]: [Goal[], Sphere[]] = await Promise.all([
+        store.getAll(), tx.objectStore('spheres').getAll(),
+      ]);
+      const activeSpheres = new Set(spheres.filter((sphere) => !sphere.archived).map((sphere) => sphere.id));
+      if (drafts.some((goal) => !activeSpheres.has(goal.sphereId))) {
+        throw new Error('Одна из сфер изменилась. Выберите файл повторно.');
+      }
+      const keys = new Set(existing.map(goalDraftKey));
+      const added = drafts.filter((goal) => {
+        const key = goalDraftKey(goal);
+        if (keys.has(key)) return false;
+        keys.add(key);
+        return true;
+      });
+      await Promise.all([...added.map((goal) => store.add(goal)), tx.done]);
+      if (added.length) tabSync.notify();
+      return added.length;
+    },
+    applyPlannerChange: async input => {
+      const changes = Array.isArray(input) ? input : [input];
+      const tx = db.transaction(['spheres', 'goals', 'tasks', 'measurements', 'notes'], 'readwrite');
+      const [spheres, goals, tasks, measurements] = await Promise.all([
+        tx.objectStore('spheres').getAll(), tx.objectStore('goals').getAll(),
+        tx.objectStore('tasks').getAll(), tx.objectStore('measurements').getAll(),
+      ]);
+      if (changes.some(change => !spheres.some(s => s.id === change.sphereId && !s.archived) ||
+          scopeVersion({ spheres, goals, tasks, measurements }, change.sphereId) !== change.version)) {
+        throw Error('Данные изменились. Запросите обновлённое предложение.');
+      }
+      const removals = new Set(changes.flatMap(change => change.remove ? [change.remove] : []));
+      if (removals.size) {
+        const notes: Note[] = await tx.objectStore('notes').getAll();
+        if (notes.some(note => note.goalId && removals.has(note.goalId)) ||
+            goals.some(goal => goal.parentId && removals.has(goal.parentId))) {
+          throw Error('У цели есть связанные записи. Перенесите её в архив.');
+        }
+      }
+      await Promise.all([
+        ...changes.flatMap(change => [
+          change.goal && tx.objectStore('goals').put(change.goal),
+          change.task && tx.objectStore('tasks').put(change.task),
+          change.measurement && tx.objectStore('measurements').add(change.measurement),
+          change.remove && tx.objectStore('goals').delete(change.remove),
+        ]),
+        tx.done,
+      ]);
+      tabSync.notify();
+    },
+    saveDailyGoal: async (draft, expectedStatus) => {
+      const goal = dailyGoalFromDraft(draft);
+      const tx = db.transaction(['spheres', 'goals', 'tasks'], 'readwrite');
+      const goals = tx.objectStore('goals');
+      const current: Goal | undefined = await goals.get(goal.id);
+      if (current && !expectedStatus) {
+        if (current.dailyPlan && current.sphereId === goal.sphereId) {
+          await tx.done;
+          return;
+        }
+        throw new Error('Идентификатор цели уже занят');
+      }
+      if (expectedStatus && (current?.status !== expectedStatus || !current.dailyPlan ||
+          (draft.expectedUpdatedAt !== undefined && current.updatedAt !== draft.expectedUpdatedAt))) {
+        throw new Error('Цель изменилась. Откройте её снова');
+      }
+      const sphere: Sphere | undefined = await tx.objectStore('spheres').get(goal.sphereId);
+      if (!sphere || sphere.archived || (current && current.sphereId !== goal.sphereId)) {
+        throw new Error('Сфера недоступна');
+      }
+      const tasks = tx.objectStore('tasks');
+      const taskId = `${goal.id}:daily-task`;
+      const existing: Task | undefined = await tasks.get(taskId);
+      if (existing && existing.goalId !== goal.id) throw new Error('Связанная задача больше недоступна');
+      const title = draft.task.trim();
+      const task = title && goal.status === 'active' ? (existing
+        ? { ...existing, title, date: draft.date, updatedAt: goal.updatedAt }
+        : { ...createTask({ title, date: draft.date, goalId: goal.id, sphereId: goal.sphereId }), id: taskId })
+        : null;
+      if (current) {
+        goal.createdAt = current.createdAt;
+        goal.parentId = current.parentId;
+      }
+      if (task || existing) {
+        await Promise.all([goals.put(goal), task ? tasks.put(task) : tasks.delete(taskId), tx.done]);
+      } else {
+        await Promise.all([goals.put(goal), tx.done]);
+      }
+      tabSync.notify();
+    },
+    confirmGoalAchievement: async (id, expectedUpdatedAt, expectedBasis, reason) => {
+      const tx = db.transaction(['goals', 'measurements'], 'readwrite');
+      const goals = tx.objectStore('goals');
+      const goal: Goal | undefined = await goals.get(id);
+      if (!goal || goal.dailyPlan || goal.status !== 'active') throw new Error('Цель уже не в работе');
+      const { progress, basis } = explainGoalProgress(goal, await tx.objectStore('measurements').getAll());
+      if (goal.updatedAt !== expectedUpdatedAt || basis !== expectedBasis) {
+        throw new Error('Цель или её измерение изменились. Проверьте текущий результат и повторите подтверждение.');
+      }
+      const explanation = reason.trim();
+      if ((!progress || progress.rawPercent < 100) && !explanation) {
+        throw new Error('Укажите, почему считаете цель достигнутой.');
+      }
+      const confirmedAt = nowIso();
+      const achievement = { confirmedAt, basis, reason: explanation };
+      await Promise.all([
+        goals.put({ ...goal, status: 'completed', achievement, updatedAt: confirmedAt }),
+        tx.done,
+      ]);
+      tabSync.notify();
+    },
+    completeDailyGoal: async (id) => {
+      const tx = db.transaction('goals', 'readwrite');
+      const goal: Goal | undefined = await tx.store.get(id);
+      if (!goal?.dailyPlan || goal.status !== 'active') throw new Error('Цель уже не в работе');
+      await Promise.all([tx.store.put({ ...goal, status: 'completed', updatedAt: nowIso() }), tx.done]);
+      tabSync.notify();
+    },
+    markGoalStage: (id, stageId, completed) => markStage(id, stageId, completed, false),
+    markDailySubgoal: (id, stageId, completed) => markStage(id, stageId, completed, true),
     put: async (collection, item) => {
       await put(db, collection, item);
       tabSync.notify();
@@ -467,13 +621,23 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
       await putMany(db, collection, items);
       tabSync.notify();
     },
+    cancelRoutine: async (routineId, from) => {
+      const tx = db.transaction('tasks', 'readwrite');
+      const tasks: Task[] = await tx.store.getAll();
+      await Promise.all([
+        ...tasks.filter((task) => task.routineId === routineId && task.date >= from && task.status === 'planned')
+          .map((task) => tx.store.put(changeTaskStatus(task, 'cancelled'))),
+        tx.done,
+      ]);
+      tabSync.notify();
+    },
     remove: async (collection, id) => {
       await remove(db, collection, id);
       tabSync.notify();
     },
     exportBackup: () => exportBackup(db),
-    importBackup: async (raw) => {
-      const snapshot = await importBackup(db, raw);
+    importBackup: async (raw, fromAgentFile) => {
+      const snapshot = await importBackup(db, raw, fromAgentFile);
       tabSync.notify();
       return snapshot;
     },
