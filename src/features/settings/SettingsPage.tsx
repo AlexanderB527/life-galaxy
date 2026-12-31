@@ -1,3 +1,4 @@
+import { cloudRequest, readCloudKey, saveCloudKey } from '../../persistence/cloudClient';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { useData } from '../../app/store';
 import { toDateKey, validateBackup, type Backup } from '../../domain';
@@ -44,6 +45,55 @@ function formatBytes(value: number | null): string {
   if (value < 1024 * 1024) return `${format(value / 1024)} КБ`;
   if (value < 1024 * 1024 * 1024) return `${format(value / (1024 * 1024))} МБ`;
   return `${format(value / (1024 * 1024 * 1024))} ГБ`;
+}
+
+function CloudSettings() {
+  const [connected, setConnected] = useState(() => Boolean(readCloudKey()));
+  const [key, setKey] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onStatus = (event: Event) => setMessage((event as CustomEvent<string>).detail);
+    window.addEventListener('life-galaxy-cloud-status', onStatus);
+    return () => window.removeEventListener('life-galaxy-cloud-status', onStatus);
+  }, []);
+
+  return (
+    <section className="lg-card daily-stack" aria-labelledby="cloud-settings-title">
+      <h2 id="cloud-settings-title">Общий прогресс</h2>
+      <p>Подключите один ключ Life Galaxy на ваших устройствах. Цели и прогресс будут синхронизироваться с Яндексом.</p>
+      {connected ? (
+        <button type="button" className="lg-btn" onClick={() => {
+          saveCloudKey('');
+          setConnected(false);
+          setMessage('Синхронизация отключена.');
+        }}>Отключить синхронизацию</button>
+      ) : (
+        <form className="daily-stack" onSubmit={async event => {
+          event.preventDefault();
+          setBusy(true);
+          try {
+            await cloudRequest(key.trim(), '/api/sync');
+            saveCloudKey(key.trim());
+            setKey('');
+            setConnected(true);
+            setMessage('Синхронизация подключена.');
+          } catch (error) {
+            setMessage(error instanceof Error ? error.message : 'Не удалось подключить синхронизацию.');
+          } finally {
+            setBusy(false);
+          }
+        }}>
+          <label htmlFor="cloud-access-key">Ключ Life Galaxy</label>
+          <input id="cloud-access-key" className="lg-input" type="password" autoComplete="off" value={key}
+            onChange={event => setKey(event.target.value)} />
+          <button type="submit" className="lg-btn" disabled={busy || !key.trim()}>Подключить синхронизацию</button>
+        </form>
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
 }
 
 export function SettingsPage() {
@@ -391,6 +441,7 @@ export function SettingsPage() {
         </div>
       </section>
 
+      <CloudSettings />
       <AiAgentsSection />
       <DotGoalsImport />
 

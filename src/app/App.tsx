@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { CLOUD_CHANGED, readCloudKey, syncLifeGalaxy } from '../persistence/cloudClient';
 import { useData } from './store';
 import { routeHref, useRoute, type Route } from './router';
 import { GalaxyPage } from '../features/galaxy/GalaxyPage';
@@ -13,6 +15,39 @@ const MAIN_NAV: { route: Route; label: string; short: string }[] = [
   { route: 'results', label: 'Итоги', short: 'Итоги' },
   { route: 'notes', label: 'Заметки', short: 'Заметки' },
 ];
+
+function CloudSync() {
+  const store = useData();
+  const current = useRef(store);
+  current.current = store;
+  const running = useRef(false);
+
+  useEffect(() => {
+    const sync = async () => {
+      const key = readCloudKey();
+      if (!key || !current.current.data || running.current) return;
+      running.current = true;
+      try {
+        await syncLifeGalaxy(key, current.current);
+        window.dispatchEvent(new CustomEvent('life-galaxy-cloud-status', { detail: 'Прогресс синхронизирован.' }));
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : 'Синхронизация недоступна.';
+        window.dispatchEvent(new CustomEvent('life-galaxy-cloud-status', { detail }));
+      } finally {
+        running.current = false;
+      }
+    };
+    void sync();
+    const timer = window.setInterval(sync, 30_000);
+    const events = [CLOUD_CHANGED, 'focus', 'online'];
+    events.forEach(event => window.addEventListener(event, sync));
+    return () => {
+      window.clearInterval(timer);
+      events.forEach(event => window.removeEventListener(event, sync));
+    };
+  }, [Boolean(store.data)]);
+  return null;
+}
 
 function NavIcon({ route }: { route: Route }) {
   switch (route) {
@@ -119,6 +154,7 @@ export function App() {
 
       <main id="main" className="app-main" tabIndex={-1}>
         <TaskTools />
+        <CloudSync />
         {fatalError ? (
           <div className="app-state app-state--error" role="alert">
             <h1>Не удалось открыть локальное хранилище</h1>

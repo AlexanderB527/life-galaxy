@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "dependencies": {
+    "@ydbjs/auth": "6.3.2",
+    "@ydbjs/core": "6.3.2",
+    "@ydbjs/query": "6.4.0"
+  }
+}

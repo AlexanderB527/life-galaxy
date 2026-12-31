@@ -1,7 +1,9 @@
+import { cloudRequest, readCloudKey } from '../../persistence/cloudClient';
+
 const endpoint = '/__life-galaxy/planner';
 const instructionKey = 'life-galaxy.planner.instruction';
 const modeKey = 'life-galaxy.planner.mode';
-export const supportsPlannerTransport = () => window.location.hostname === '127.0.0.1';
+export const supportsPlannerTransport = () => window.location.hostname === '127.0.0.1' || Boolean(readCloudKey());
 
 export function prefersOpenCode(): boolean {
   if (!supportsPlannerTransport()) return false;
@@ -34,6 +36,18 @@ export function savePlannerInstruction(value: string) {
 }
 
 async function plannerRequest(input?: { id: string; prompt?: string }) {
+  const key = readCloudKey();
+  if (key) {
+    if (!input) return cloudRequest(key, '/api/planner');
+    if (input.prompt !== undefined) await cloudRequest(key, '/api/planner', input);
+    const target = '/api/planner?request=' + encodeURIComponent(input.id);
+    for (let attempt = 0; attempt < 48; attempt += 1) {
+      const reply = await cloudRequest(key, target);
+      if (reply.text) return reply;
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    }
+    throw new Error('Агент не ответил вовремя. Проверьте запуск Rune на ПК.');
+  }
   const url = input && input.prompt === undefined ? `${endpoint}?request=${encodeURIComponent(input.id)}` : endpoint;
   const response = await fetch(url, input?.prompt === undefined ? { cache: 'no-store', signal: AbortSignal.timeout(105_000) } : {
     method: 'POST',

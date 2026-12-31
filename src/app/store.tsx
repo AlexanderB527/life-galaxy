@@ -37,7 +37,7 @@ export interface StoreValue {
   deleteSphere(sphereId: ID): Promise<void>;
   deleteGoal(goalId: ID): Promise<void>;
   deleteHabit(habitId: ID): Promise<void>;
-  importBackup(raw: unknown, fromAgentFile?: boolean): Promise<void>;
+  importBackup(raw: unknown, fromAgentFile?: boolean, expectedData?: DataSnapshot): Promise<void>;
   exportBackup(): Promise<Backup>;
 }
 
@@ -145,9 +145,9 @@ export function DataProvider({
       deleteSphere: (sphereId) => mutate((target) => target.deleteSphereCascade(sphereId)),
       deleteGoal: (goalId) => mutate((target) => target.deleteGoalCascade(goalId)),
       deleteHabit: (habitId) => mutate((target) => target.deleteHabitCascade(habitId)),
-      importBackup: async (raw, fromAgentFile) => {
+      importBackup: async (raw, fromAgentFile, expectedData) => {
         if (!repo) throw new Error('Хранилище ещё не готово');
-        const snapshot = await repo.importBackup(raw, fromAgentFile);
+        const snapshot = await repo.importBackup(raw, fromAgentFile, expectedData);
         setData(snapshot);
       },
       exportBackup: async () => {

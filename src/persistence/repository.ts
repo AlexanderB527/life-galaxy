@@ -50,7 +50,7 @@ export interface Repository {
   cancelRoutine(routineId: ID, from: string): Promise<void>;
   exportBackup(): Promise<Backup>;
   /** Validates and atomically replaces all data. Throws Error with a readable message; on failure existing data stays untouched. */
-  importBackup(raw: unknown, fromAgentFile?: boolean): Promise<DataSnapshot>;
+  importBackup(raw: unknown, fromAgentFile?: boolean, expectedData?: DataSnapshot): Promise<DataSnapshot>;
   /** Deletes goal, all descendant goals, their measurements and linked tasks; unlinks notes. */
   deleteGoalCascade(goalId: ID): Promise<void>;
   /** Deletes sphere, all its goals (cascade), their measurements/tasks; unlinks notes. */
@@ -322,7 +322,7 @@ async function exportBackup(db: IDBPDatabase): Promise<Backup> {
   return createBackup(await loadAll(db));
 }
 
-async function importBackup(db: IDBPDatabase, raw: unknown, fromAgentFile = false): Promise<DataSnapshot> {
+async function importBackup(db: IDBPDatabase, raw: unknown, fromAgentFile = false, expectedData?: DataSnapshot): Promise<DataSnapshot> {
   const validation = validateBackup(raw);
   if (!validation.ok) {
     throw new Error(validation.errors.join('; '));
@@ -334,6 +334,12 @@ async function importBackup(db: IDBPDatabase, raw: unknown, fromAgentFile = fals
   try {
     if (fromAgentFile && (validation.backup.schemaVersion === 2 || await tx.objectStore('reviews').count())) {
       throw new Error('Для данных с сохранёнными обзорами используйте явный импорт и экспорт JSON.');
+    }
+    if (expectedData) {
+      const current = await Promise.all(COLLECTIONS.map(collection => tx.objectStore(collection).getAll()));
+      if (current.some((items, index) => JSON.stringify(items) !== JSON.stringify(expectedData[COLLECTIONS[index]] ?? []))) {
+        throw new Error('Локальные данные изменились. Синхронизация повторится.');
+      }
     }
     for (const collection of COLLECTIONS) {
       const store = tx.objectStore(collection);
@@ -636,8 +642,8 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
       tabSync.notify();
     },
     exportBackup: () => exportBackup(db),
-    importBackup: async (raw, fromAgentFile) => {
-      const snapshot = await importBackup(db, raw, fromAgentFile);
+    importBackup: async (raw, fromAgentFile, expectedData) => {
+      const snapshot = await importBackup(db, raw, fromAgentFile, expectedData);
       tabSync.notify();
       return snapshot;
     },

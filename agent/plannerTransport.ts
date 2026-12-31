@@ -39,7 +39,7 @@ async function readyModel() {
   return path;
 }
 
-async function ask(prompt: string): Promise<string> {
+export async function askPlanner(prompt: string): Promise<string> {
   const path = await readyModel();
   // Stateless generation avoids the coding agent's tools and workspace instructions.
   const result = await rune(path, tmpdir(), 'POST', '/api/experimental/generate/text', { model, prompt });
@@ -106,7 +106,7 @@ export function plannerTransport(): Plugin {
       if (existing) return json(res, 200, { text: await existing.work });
       if (busy) return json(res, 409, { error: 'Агент уже обрабатывает запрос.' });
       busy = true;
-      const work = ask(payload.prompt).finally(() => { busy = false; });
+      const work = askPlanner(payload.prompt).finally(() => { busy = false; });
       requests.set(payload.id, { started: Date.now(), work });
       if (requests.size > 24) requests.delete(requests.keys().next().value!);
       return json(res, 200, { text: await work });
