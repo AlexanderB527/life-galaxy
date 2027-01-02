@@ -82,6 +82,7 @@ test('центр галактики открывает чат с выбором 
   expect(Math.abs(box.x + box.width / 2 - sky.x - sky.width / 2)).toBeLessThan(2);
   expect(Math.abs(box.y + box.height / 2 - sky.y - sky.height / 2)).toBeLessThan(2);
   await agent.click();
+  await page.getByRole('button', { name: 'Открыть чат', exact: true }).click();
   const panel = page.getByTestId('daily-goal-panel');
   await panel.getByLabel('Режим').selectOption('local');
   await panel.getByLabel('Сфера', { exact: true }).selectOption({ label: 'Отдых' });
@@ -90,6 +91,7 @@ test('центр галактики открывает чат с выбором 
   await expect(panel.getByLabel('Название цели')).toHaveValue('прочитать главу');
   await page.keyboard.press('Escape');
   await agent.press('Enter');
+  await page.getByRole('button', { name: 'Открыть чат', exact: true }).click();
   await expect(panel.getByRole('log')).toBeVisible();
   await panel.getByRole('button', { name: 'Закрыть' }).click();
   await page.getByRole('button', { name: 'Сфера: Здоровье', exact: true }).click();

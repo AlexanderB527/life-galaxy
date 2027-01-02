@@ -631,7 +631,7 @@ export function SpiralGalaxy({
 
           {!selectedSphere && (
             <button type="button" className="node-add-btn galaxy-agent" aria-label="Агент"
-              title="Открыть чат и выбрать сферу" onClick={() => onAgent()}>
+              title="Чат и новая задача" onClick={() => onAgent()}>
               <span>Агент</span>
               <small>Моя жизнь</small>
             </button>

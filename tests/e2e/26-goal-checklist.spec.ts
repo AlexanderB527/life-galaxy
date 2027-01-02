@@ -22,6 +22,7 @@ test('черновая цель уточняется в чате, её этап�
 
   await page.goto('/#/galaxy');
   await page.getByTestId('galaxy-map').getByRole('button', { name: 'Агент', exact: true }).click();
+  await page.getByRole('button', { name: 'Открыть чат', exact: true }).click();
   const panel = page.getByTestId('daily-goal-panel');
   const input = panel.getByLabel('Сообщение агенту');
   const send = panel.getByRole('button', { name: 'Отправить', exact: true });
@@ -96,6 +97,7 @@ test('квартальная подцель остаётся на рукаве �
   });
   await page.goto('/#/galaxy');
   await page.getByTestId('galaxy-map').getByRole('button', { name: 'Агент', exact: true }).click();
+  await page.getByRole('button', { name: 'Открыть чат', exact: true }).click();
   const panel = page.getByTestId('daily-goal-panel');
   await panel.getByLabel('Сообщение агенту').fill('Добавь годовой результат и его подцель на второй квартал');
   await panel.getByRole('button', { name: 'Отправить', exact: true }).click();

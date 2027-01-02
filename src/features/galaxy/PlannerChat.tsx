@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useData } from '../../app/store';
-import { isGoalScheduled, type DateKey, type Sphere } from '../../domain';
-import type { PlannerChange } from '../../domain/plannerChanges';
+import { isGoalScheduled, journalEntry, type DateKey, type Sphere } from '../../domain';
+import { scopeVersion, type PlannerChange } from '../../domain/plannerChanges';
 import { DailyDraftFields } from './DailyDraftFields';
 import { Modal } from './Modal';
 import { prefersOpenCode, savePlannerMode, submitPlannerPrompt, supportsPlannerTransport } from './plannerClient';
@@ -38,7 +38,7 @@ export function PlannerChat(props: ChatProps) {
         <h2 id={title}>{heading}</h2>
         <button type="button" className="lg-btn lg-btn-ghost" onClick={props.onClose}>Закрыть</button>
       </header>
-      {props.focusId && !focus ? <p>Цель недоступна.</p> : sphere ? <Thread key={conversationKey(sphere.id, props.date, thread)} {...props}
+      {props.focusId && !focus ? <p>Цель недоступна.</p> : sphere ? <Thread key={conversationKey(sphere.id, props.date, props.checkIn ? 'check-in' : thread)} {...props}
         thread={thread} focusTitle={focus?.title}
         sphere={sphere} spheres={spheres} onScope={setScope} /> :
         <p>Для планирования нужна активная сфера.</p>}
@@ -56,7 +56,8 @@ interface ThreadProps extends ChatProps {
 
 function Thread({ date, sphere, spheres, onScope, initialDraft, onFill, onClose, thread, focusId, focusTitle, checkIn }: ThreadProps) {
   const { data, saveDailyGoal, applyPlannerChange } = useData();
-  const key = conversationKey(sphere.id, date, thread);
+  const conversation = checkIn ? 'check-in' : thread;
+  const key = conversationKey(sphere.id, date, conversation);
   const archiveKey = key + '.answers';
   const directSend = thread === 'galaxy';
   const [answers, setAnswers] = useState<{ question: string; reply: string }[]>(() => {
@@ -69,7 +70,7 @@ function Thread({ date, sphere, spheres, onScope, initialDraft, onFill, onClose,
   });
   const [archiveError, setArchiveError] = useState(false);
   const handoff = Boolean(initialDraft);
-  const [saved] = useState(() => readConversation(sphere.id, date, handoff, thread));
+  const [saved] = useState(() => readConversation(sphere.id, date, handoff, conversation));
   const [chat, setChat] = useState(() => {
     if (!initialDraft || (saved.pending && saved.draft?.id === initialDraft.id)) return saved;
     if (saved.pending) return { ...saved, draft: initialDraft };
@@ -190,6 +191,19 @@ function Thread({ date, sphere, spheres, onScope, initialDraft, onFill, onClose,
       }
       setMemoryText(next);
       setEditingMemory(true);
+      return;
+    }
+    if (/^сегодня отдыхаю[.!]?$/i.test(text)) {
+      const note = journalEntry('rest', date, 'День отдыха');
+      if (data?.notes.some(item => item.id === note.id)) {
+        answer({ reply: 'День отдыха уже записан.' }, text);
+        return;
+      }
+      if (!data) return;
+      answer({ reply: 'Записать день отдыха?', change: {
+        sphereId: sphere.id, version: scopeVersion(data, sphere.id), note,
+        summary: ['День отдыха · ' + date],
+      } }, text);
       return;
     }
     if (remote) {
@@ -331,7 +345,7 @@ function Thread({ date, sphere, spheres, onScope, initialDraft, onFill, onClose,
           <div className="chat-log" hidden={Boolean(preview) && messages.length === 0} ref={log} role="log" aria-label="Переписка с агентом" tabIndex={0}>
             {messages.length === 0 && !preview && <div className="chat-welcome">
               <strong>{checkIn ? 'Что удалось сегодня?' : draft ? 'Помогу уточнить цель' : remote ? 'Что хотите обсудить?' : 'Локальные команды'}</strong>
-              <p>{checkIn ? 'Расскажите, что сделали и что изменилось. Агент уточнит детали и предложит обновить цели.' : draft ? 'Предложу подцель и конкретное действие. Вы сможете изменить их до сохранения.' :
+              <p>{checkIn ? 'Расскажите, что произошло. Агент уточнит детали и предложит записи для сфер и обновления целей.' : draft ? 'Предложу подцель и конкретное действие. Вы сможете изменить их до сохранения.' :
                 remote ? 'Опишите цели или спросите, с чего начать.' :
                   'Без подключения к ИИ. Составьте цель, посмотрите план на день или запросите обзор квартала.'}</p>
             </div>}

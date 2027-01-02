@@ -115,6 +115,7 @@ export type TaskHistoryEvent =
     };
 
 export interface Task {
+  inProgress?: boolean;
   routineId?: ID;
   reminderTime?: string;
   id: ID;
@@ -157,7 +158,12 @@ export interface HabitDay {
   updatedAt: ISODateTime;
 }
 
+export type NoteBoardStatus = 'inbox' | 'working' | 'ready';
+
 export interface Note {
+  boardStatus?: NoteBoardStatus;
+  occurredOn?: DateKey;
+  journalKind?: 'rest' | 'review' | 'agent' | 'schedule';
   id: ID;
   title: string;
   body: string;

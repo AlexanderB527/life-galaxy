@@ -104,6 +104,7 @@ export function changeTaskStatus(task: Task, status: TaskStatus, at?: ISODateTim
   return {
     ...task,
     status,
+    ...(task.inProgress ? { inProgress: false } : {}),
     updatedAt: timestamp,
     history: [
       ...task.history,

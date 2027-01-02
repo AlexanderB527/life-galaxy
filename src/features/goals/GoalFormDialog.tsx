@@ -20,6 +20,7 @@ import {
 import { useData } from '../../app/store';
 import { Modal } from '../galaxy/Modal';
 import { GoalProgressDetails } from './GoalProgressDetails';
+import { GoalBoard, type BoardView } from './GoalBoard';
 import { StageList } from './StageList';
 
 interface GoalFormDialogProps {
@@ -31,6 +32,8 @@ interface GoalFormDialogProps {
   onClose: () => void;
   onSaved?: (goal: Goal) => void;
   onAgent?: () => void;
+  onOpenChild?: (goal: Goal) => void;
+  onTask?: (focus: boolean) => void;
   onChild?: () => void;
   returnFocus?: () => HTMLElement | SVGElement | null;
 }
@@ -79,6 +82,8 @@ export function GoalFormDialog({
   onClose,
   onSaved,
   onAgent,
+  onOpenChild,
+  onTask,
   onChild,
   returnFocus,
 }: GoalFormDialogProps) {
@@ -114,6 +119,7 @@ export function GoalFormDialog({
   const [stagePending, setStagePending] = useState(false);
   const busy = saving || stagePending;
   const [dirty, setDirty] = useState(false);
+  const [view, setView] = useState<BoardView>('board');
 
   const fieldId = (name: string) => `${uid}-${name}`;
 
@@ -220,10 +226,13 @@ export function GoalFormDialog({
   const progress = result?.progress;
 
   return (
-    <Modal labelledBy={titleId} onClose={onClose} returnFocus={returnFocus} className="gx-modal--wide">
+    <Modal labelledBy={titleId} onClose={onClose} returnFocus={returnFocus} className={goal && onTask ? 'gx-modal--wide goal-board-modal' : 'gx-modal--wide'}>
       <h2 id={titleId} className="gx-modal-title">
         {goal ? 'Редактировать цель' : 'Новая цель'}
       </h2>
+      {goal && onOpenChild && onTask && <GoalBoard goal={goal} view={view} onView={setView} onOpenChild={onOpenChild} onTask={onTask} />}
+      {view === 'notes' && <button type="button" className="lg-btn" onClick={onClose}>Закрыть</button>}
+      {view === 'board' && <div>
       {goal?.metricType === 'stages' && goal.stages.length > 0 && (
         <section aria-label="Выполнение этапов">
           <h3>Выполнение этапов</h3>
@@ -503,6 +512,7 @@ export function GoalFormDialog({
           </button>
         </div>
       </form>
+      </div>}
     </Modal>
   );
 }

@@ -43,6 +43,8 @@ export function GalaxyPage() {
   const [sphereDialog, setSphereDialog] = useState<{ sphere: Sphere | null } | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [quickTaskOpen, setQuickTaskOpen] = useState(false);
+  const [agentMenu, setAgentMenu] = useState(false);
+  const [promptTask, setPromptTask] = useState<{ goal?: Goal; focus: boolean } | null>(null);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
   const [dailyPanel, setDailyPanel] = useState<{ mode: 'sphere' | 'arm' | 'agent'; sphereId?: string; goalId?: string; create?: boolean; galaxy?: boolean; checkIn?: DateKey } | null>(() => {
     const date = checkInDate(window.location.hash);
@@ -68,6 +70,8 @@ export function GalaxyPage() {
       setHashState(parsed);
       setView(nextView);
       setGoalDialog(null);
+      setAgentMenu(false);
+      setPromptTask(null);
       const date = checkInDate(hash);
       if (date) {
         const clean = buildGalaxyHash(parsed.sphere, parsed.goal);
@@ -289,7 +293,10 @@ export function GalaxyPage() {
             selectedGoalId={selectedGoalId}
             onSelectSphere={handleSelect}
             onSelectArm={(sphereId) => setDailyPanel({ mode: 'arm', sphereId })}
-            onAgent={(sphereId, goalId) => setDailyPanel({ mode: 'agent', sphereId, goalId, galaxy: !sphereId })}
+            onAgent={(sphereId, goalId) => {
+              if (sphereId) setDailyPanel({ mode: 'agent', sphereId, goalId });
+              else setAgentMenu(true);
+            }}
             onOpenGoal={openGoal}
             onCreateGoal={createGoal}
           />
@@ -377,6 +384,8 @@ export function GalaxyPage() {
             key={editingGoal.id}
             sphere={selectedSphere}
             goal={editingGoal}
+            onOpenChild={openGoal}
+            onTask={(focus) => setPromptTask({ goal: editingGoal, focus })}
             onChild={() => createGoal(editingGoal.id, editingGoal.horizon)}
             onAgent={() => {
               setGoalDialog(null);
@@ -432,6 +441,29 @@ export function GalaxyPage() {
             }}
           />
         </Modal>
+      )}
+
+      {agentMenu && (
+        <Modal labelledBy="galaxy-agent-menu-title" onClose={() => setAgentMenu(false)} testId="galaxy-agent-menu">
+          <h2 id="galaxy-agent-menu-title" className="gx-modal-title">Агент</h2>
+          <div className="gx-form">
+            <button type="button" className="lg-btn lg-btn-primary" onClick={() => {
+              setAgentMenu(false);
+              setDailyPanel({ mode: 'agent', galaxy: true });
+            }}>Открыть чат</button>
+            <button type="button" className="lg-btn" onClick={() => {
+              setAgentMenu(false);
+              setPromptTask({ focus: true });
+            }}>Новая задача</button>
+            <button type="button" className="lg-btn lg-btn-ghost" onClick={() => setAgentMenu(false)}>Закрыть</button>
+          </div>
+        </Modal>
+      )}
+
+      {promptTask && (
+        <QuickTaskDialog sphere={promptTask.goal ? selectedSphere ?? undefined : undefined}
+          goal={promptTask.goal} focus={promptTask.focus} onClose={() => setPromptTask(null)}
+          onSaved={(task) => setTaskStatus(`Задача добавлена на ${task.date}: ${task.title}`)} />
       )}
 
       {quickTaskOpen && selectedSphere && (

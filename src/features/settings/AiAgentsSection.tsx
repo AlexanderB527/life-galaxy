@@ -1,3 +1,4 @@
+import { EVENING_SCHEDULE_ID, nowIso } from '../../domain';
 import { checkInHref, readCheckInTime, saveCheckInTime } from '../today/checkIn';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useData } from '../../app/store';
@@ -15,7 +16,7 @@ import {
 } from './agentBridgeManager';
 
 export function AiAgentsSection() {
-  const { data, exportBackup, importBackup } = useData();
+  const { data, exportBackup, importBackup, saveItem, removeItem } = useData();
   const bridge = useSyncExternalStore(subscribeAgentBridge, getAgentBridgeState, getAgentBridgeState);
   const { supported, connected, pending, note, busy } = bridge;
   const [plannerStatus, setPlannerStatus] = useState('');
@@ -37,8 +38,16 @@ export function AiAgentsSection() {
       : 'Файл агента не подключён.';
   const [checkInTime, setCheckInTime] = useState(readCheckInTime);
   const [checkInStatus, setCheckInStatus] = useState('');
-  function setReminder(time: string) {
+  async function setReminder(time: string) {
     try {
+      if (time) {
+        const timestamp = nowIso();
+        await saveItem('notes', { id: EVENING_SCHEDULE_ID, journalKind: 'schedule', title: time,
+          body: Intl.DateTimeFormat().resolvedOptions().timeZone, sphereId: null, goalId: null,
+          createdAt: timestamp, updatedAt: timestamp });
+      } else if (data?.notes.some(note => note.id === EVENING_SCHEDULE_ID)) {
+        await removeItem('notes', EVENING_SCHEDULE_ID);
+      }
       saveCheckInTime(time);
       setCheckInTime(time);
       setCheckInStatus(time ? 'Ежедневное напоминание включено.' : 'Ежедневное напоминание выключено.');

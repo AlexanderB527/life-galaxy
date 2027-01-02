@@ -10,10 +10,13 @@ import {
   type Task,
 } from '../../domain';
 import { useData } from '../../app/store';
+import { readFocus, remainingTime, startTaskFocus } from '../today/focusTimer';
 import { Modal } from './Modal';
 
 interface QuickTaskDialogProps {
-  sphere: Sphere;
+  sphere?: Sphere;
+  goal?: Goal;
+  focus?: boolean;
   onClose: () => void;
   onSaved?: (task: Task) => void;
 }
@@ -24,19 +27,19 @@ function compareGoals(a: Goal, b: Goal): number {
   return a.createdAt.localeCompare(b.createdAt);
 }
 
-export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogProps) {
+export function QuickTaskDialog({ sphere, goal, focus = false, onClose, onSaved }: QuickTaskDialogProps) {
   const { data, saveItem } = useData();
   const uid = useId();
   const titleId = `${uid}-quick-task-title`;
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(() => toDateKey());
-  const [goalId, setGoalId] = useState('');
+  const [goalId, setGoalId] = useState(goal?.id ?? '');
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   const allGoals = data?.goals ?? [];
   const sphereGoals = allGoals
-    .filter((goal) => goal.sphereId === sphere.id && goal.status !== 'archived')
+    .filter((goal) => (!sphere || goal.sphereId === sphere.id) && goal.status !== 'archived')
     .sort(compareGoals);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -47,6 +50,10 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
     if (!isValidDateKey(date)) validation.push('Некорректная дата задачи');
     if (goalId !== '' && !sphereGoals.some((goal) => goal.id === goalId)) {
       validation.push('Выбранная цель не относится к этой сфере');
+    }
+    if (focus) {
+      const current = readFocus();
+      if (current && remainingTime(current, Date.now()) > 0) validation.push('Сначала завершите текущую сессию Pomodoro.');
     }
     if (validation.length > 0) {
       setErrors(validation);
@@ -59,7 +66,7 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
         description: '',
         date,
         goalId: goalId === '' ? null : goalId,
-        sphereId: sphere.id,
+        sphereId: sphere?.id ?? sphereGoals.find((item) => item.id === goalId)?.sphereId ?? null,
       });
     } catch (error) {
       setErrors([error instanceof Error ? error.message : String(error)]);
@@ -73,7 +80,9 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
     setErrors([]);
     setBusy(true);
     try {
+      if (focus) task.inProgress = true;
       await saveItem('tasks', task);
+      if (focus) startTaskFocus(task);
       onSaved?.(task);
       onClose();
     } catch (error) {
@@ -86,11 +95,9 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
   return (
     <Modal labelledBy={titleId} onClose={onClose}>
       <h2 id={titleId} className="gx-modal-title">
-        Поставить задачу
+        {focus ? 'Новая задача с Pomodoro' : 'Поставить задачу'}
       </h2>
-      <p className="lg-muted lg-small gx-modal-text">
-        Сфера: <strong>{sphere.name}</strong>
-      </p>
+      {sphere && <p className="lg-muted lg-small gx-modal-text">{sphere.name}</p>}
       <form data-testid="quick-task-form" className="gx-form" onSubmit={handleSubmit} noValidate>
         {errors.length > 0 && (
           <div role="alert" className="gx-form-errors lg-error">
@@ -112,7 +119,7 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
           />
         </div>
         <div className="gx-form-grid">
-          <div className="lg-field">
+          {!focus && <div className="lg-field">
             <label htmlFor={`${uid}-date`}>Дата</label>
             <input
               id={`${uid}-date`}
@@ -121,7 +128,7 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
               value={date}
               onChange={(event) => setDate(event.target.value)}
             />
-          </div>
+          </div>}
           <div className="lg-field">
             <label htmlFor={`${uid}-goal`}>Цель</label>
             <select
@@ -139,12 +146,13 @@ export function QuickTaskDialog({ sphere, onClose, onSaved }: QuickTaskDialogPro
             </select>
           </div>
         </div>
+        {focus && <div className="lg-focus-clock" aria-label="Длительность фокуса">25:00</div>}
         <div className="gx-modal-actions">
           <button type="button" className="lg-btn" onClick={onClose}>
             Отмена
           </button>
           <button type="submit" className="lg-btn lg-btn-primary" disabled={busy}>
-            Добавить задачу
+            {focus ? 'Начать Pomodoro' : 'Добавить задачу'}
           </button>
         </div>
       </form>

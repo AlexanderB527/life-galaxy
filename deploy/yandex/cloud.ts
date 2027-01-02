@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CredentialsProvider } from '@ydbjs/auth';
 import { Driver } from '@ydbjs/core';
 import { query } from '@ydbjs/query';
+import { eveningJournal, EVENING_SCHEDULE_ID } from '../../src/domain/notes';
 import { validateBackup } from '../../src/domain/backup';
 
 class FunctionCredentials extends CredentialsProvider {
@@ -51,6 +52,7 @@ type SyncRecord = { revision: string; backup: unknown };
 type Job = { id: string; prompt?: string; text?: string; error?: string; expires: number; claimed?: boolean };
 const recordId = 'progress';
 const jobId = 'planner';
+let reviewCheckedAt = 0;
 const model = 'opencode-go/deepseek-v4.1-flash';
 
 export async function handleApi(event: Event, context: { token?: { access_token?: string } }) {
@@ -104,6 +106,31 @@ export async function handleApi(event: Event, context: { token?: { access_token?
         return next.revision;
       });
       return revision ? reply(200, { revision }) : reply(409, { error: 'Прогресс изменился на другом устройстве.' });
+    }
+    if (worker && method === 'GET' && Date.now() >= reviewCheckedAt) {
+      reviewCheckedAt = Date.now() + 60_000;
+      await sql.begin(async tx => {
+        const [rows] = await tx`SELECT payload FROM life_galaxy WHERE id = ${recordId}`;
+        if (!rows[0]) return;
+        const state = JSON.parse(String(rows[0].payload));
+        const checked = validateBackup(state.backup);
+        if (!checked.ok) return;
+        const data = checked.backup.data;
+        const schedule = data.notes.find(note => note.id === EVENING_SCHEDULE_ID && note.journalKind === 'schedule');
+        if (!schedule || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.title)) return;
+        let parts: Record<string, string>;
+        try {
+          parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: schedule.body,
+            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+            .formatToParts(new Date()).map(part => [part.type, part.value]));
+        } catch { return; }
+        if (parts.hour + ':' + parts.minute < schedule.title) return;
+        const review = eveningJournal(data, parts.year + '-' + parts.month + '-' + parts.day);
+        if (!review) return;
+        const notes = [...data.notes, review].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        const next = { revision: randomUUID(), backup: { ...checked.backup, data: { ...data, notes } } };
+        await tx`UPSERT INTO life_galaxy (id, payload) VALUES (${recordId}, ${JSON.stringify(next)})`;
+      });
     }
     if (request.pathname !== '/api/planner' && !worker) return reply(404, {});
     const requestId = event.queryStringParameters?.request ?? request.searchParams.get('request');

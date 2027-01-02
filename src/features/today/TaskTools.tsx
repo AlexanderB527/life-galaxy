@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { readCloudKey } from '../../persistence/cloudClient';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../../app/store';
-import { taskReminderAt, toDateKey } from '../../domain';
+import { eveningJournal, taskReminderAt, toDateKey } from '../../domain';
 import {
   hasNativeReminders,
   notificationPermission,
@@ -41,7 +42,8 @@ function takeDueReminders(items: Reminder[], now: number) {
 }
 
 export function TaskTools() {
-  const { data } = useData();
+  const { data, saveItem } = useData();
+  const reviewInFlight = useRef<string | null>(null);
   const [session, setSession] = useState(readFocus);
   const [now, setNow] = useState(Date.now);
   const [notice, setNotice] = useState<Reminder[]>([]);
@@ -158,6 +160,24 @@ export function TaskTools() {
     };
   }, [reminders, session?.endsAt, permission]);
 
+  useEffect(() => {
+    if (!data || !checkInTime || readCloudKey()) return;
+    const run = () => {
+      const current = new Date();
+      const date = toDateKey(current);
+      if (current.getTime() < new Date(date + 'T' + checkInTime).getTime() || reviewInFlight.current === date ||
+          data.notes.some(note => note.journalKind === 'review' && note.occurredOn === date)) return;
+      const review = eveningJournal(data, date);
+      if (!review) return;
+      reviewInFlight.current = date;
+      void saveItem('notes', review).catch(() => { reviewInFlight.current = null; });
+    };
+    run();
+    const timer = window.setInterval(run, 15_000);
+    window.addEventListener('focus', run);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', run); };
+  }, [data, checkInTime, saveItem]);
+
   const checkInLink = notice.find(item => item.href)?.href;
   const seconds = session ? Math.ceil(remainingTime(session, now) / 1000) : 0;
   const needsPermission = reminders.some((item) => (item.dailyAt || item.at > now)) && permission !== 'granted';
@@ -204,7 +224,7 @@ export function TaskTools() {
           <strong className="daily-break">Pomodoro · {focusTask.title}</strong>
           <p className="lg-small">
             {session.phase === 'focus' ? 'Концентрация' : 'Перерыв'} · {seconds === 0 ? 'Завершён' : (
-              <span role="timer">
+              <span role="timer" className="lg-focus-clock">
                 {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
               </span>
             )}

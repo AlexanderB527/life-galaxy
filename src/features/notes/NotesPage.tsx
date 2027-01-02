@@ -37,7 +37,7 @@ export function NotesPage() {
 
   if (!data) return null;
 
-  const filtered = searchNotes(data.notes, query);
+  const filtered = searchNotes(data.notes.filter(note => !note.journalKind), query);
   const sphereNames = new Map(data.spheres.map((sphere) => [sphere.id, sphere.name]));
   const goalNames = new Map(data.goals.map((goal) => [goal.id, goal.title]));
   const sphereOptions = [...data.spheres].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
@@ -253,6 +253,7 @@ export function NotesPage() {
                     </div>
                   )}
                   <div className="daily-meta">
+                    {note.occurredOn && <span>Дата события: {note.occurredOn}</span>}
                     <span>Создано: {formatDateTime(note.createdAt)}</span>
                     <span>Обновлено: {formatDateTime(note.updatedAt)}</span>
                   </div>

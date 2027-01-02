@@ -1,3 +1,4 @@
+import { DailyLifeReport } from './DailyLifeReport';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useData } from '../../app/store';
 import { GoalMeasurements } from '../measurements/GoalMeasurements';
@@ -376,6 +377,8 @@ export function TodayPage() {
         </div>
         <p className="daily-period-range">{rangeLabel(period, range)}</p>
       </div>
+
+      <DailyLifeReport key={selectedDate} date={selectedDate} />
 
       <section className="lg-card daily-section" aria-labelledby="tasks-title">
         <div className="daily-section-head">

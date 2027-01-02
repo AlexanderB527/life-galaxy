@@ -1,5 +1,5 @@
 import { plannerInstructions } from './plannerInstructions';
-import { addDays, computeGoalProgress, getLatestMeasurement, isGoalScheduled, isValidDateKey, plannedGoalStart, newId, type DailyGoalDraft, type DataSnapshot, type DateKey, type Goal, type Task } from '../../domain';
+import { addDays, computeGoalProgress, createLifeEvent, getLatestMeasurement, isGoalScheduled, isValidDateKey, plannedGoalStart, newId, type DailyGoalDraft, type DataSnapshot, type DateKey, type Goal, type Task } from '../../domain';
 import { prepareChange, scopeVersion, type PlannerChange } from '../../domain/plannerChanges';
 import { getPlannerInstruction } from './plannerClient';
 
@@ -246,7 +246,7 @@ export function buildPreview(text: string, chat: Conversation, context: PlannerC
     ? data?.spheres.filter(item => !item.archived && (context.level === 'galaxy' || item.id === sphereId)) ?? [] : [];
   const payload = {
     instruction: getPlannerInstruction() || undefined,
-    sphere, date, level: context.level, checkIn: context.checkIn || undefined, memory: context.memory || undefined,
+    sphere, date, restDay: context.data?.notes.some(note => note.journalKind === 'rest' && note.occurredOn === date) || undefined, level: context.level, checkIn: context.checkIn || undefined, memory: context.memory || undefined,
     spheres: batchSpheres.length ? batchSpheres.map((item, index) => ({ index, name: item.name })) : undefined,
     overview: includeGoals ? context.overview : undefined,
     history: includeHistory ? chat.messages.slice(-6).map((m, i, history) => ({
@@ -273,7 +273,7 @@ export function buildPreview(text: string, chat: Conversation, context: PlannerC
     request: text,
   };
   const id = newId();
-  const instructions = plannerInstructions(adviceOnly, !draft && includeGoals, batchSpheres.length > 0, Boolean(context.checkIn && includeGoals));
+  const instructions = plannerInstructions(adviceOnly, !draft && includeGoals, batchSpheres.length > 0, Boolean(context.checkIn));
   const render = () => instructions + '\n' + JSON.stringify(payload, null, 1);
   let prompt = render();
   const tooLarge = () => new TextEncoder().encode(JSON.stringify({ id, prompt })).length > 16_384;
@@ -290,7 +290,7 @@ export function buildPreview(text: string, chat: Conversation, context: PlannerC
   const goalIds = catalog.map(g => g.id);
   const { instruction, request, ...sentContext } = payload;
   return {
-    run: { id, scopeId: sphereId, date, checkIn: context.checkIn && includeGoals, reserveIds: reserve.map(g => goalIds.includes(g.id) ? g.id : ''), adviceOnly, goalIds,
+    run: { id, scopeId: sphereId, date, checkIn: context.checkIn, reserveIds: reserve.map(g => goalIds.includes(g.id) ? g.id : ''), adviceOnly, goalIds,
       batchScopes: data && batchSpheres.length ? batchSpheres.map(item => ({ id: item.id, version: scopeVersion(data, item.id) })) : undefined,
       version: includeGoals && context.data ? scopeVersion(context.data, sphereId) : undefined },
     reduced: (payload.history?.length ?? 0) < originalHistory || available.length > catalog.length,
@@ -320,12 +320,26 @@ export function parseAnswer(text: string, run: PlannerRun, draft: Proposal | nul
     const data = context.data;
     const items = result.checkInUpdates;
     if (!Array.isArray(items) || !items.length || items.length > 12) {
-      return { reply: 'За один обзор можно предложить до двенадцати отметок и измерений.' };
+      return { reply: 'За один обзор можно предложить до двенадцати событий, отметок и измерений.' };
     }
     const staged = { ...data, goals: [...data.goals], tasks: [...data.tasks] };
     try {
       const changes: PlannerChange[] = [];
       for (const item of items) {
+        if (item?.type === 'lifeEvent') {
+          const scope = Number.isInteger(item.sphere) ? run.batchScopes[item.sphere] : undefined;
+          const sphere = data.spheres.find(entry => entry.id === scope?.id && !entry.archived);
+          if (!scope || !sphere) throw Error('Уточните сферу события.');
+          if (scopeVersion(data, scope.id) !== scope.version) throw Error('Данные изменились. Обновите запрос.');
+          const date = item.date ?? run.date;
+          if (typeof date !== 'string' || !isValidDateKey(date) || typeof item.title !== 'string') {
+            throw Error('Уточните дату и описание события.');
+          }
+          const note = createLifeEvent(scope.id, date, item.title, typeof item.body === 'string' ? item.body.slice(0, 1000) : '');
+          changes.push({ sphereId: scope.id, version: scope.version, note,
+            summary: [sphere.name, 'Событие · ' + note.title + ' · ' + date, ...(note.body ? [note.body] : [])] });
+          continue;
+        }
         const goalId = Number.isInteger(item?.index) ? run.goalIds[item.index] : undefined;
         const goal = data.goals.find(goal => goal.id === goalId);
         const scope = run.batchScopes.find(entry => entry.id === goal?.sphereId);
@@ -347,6 +361,7 @@ export function parseAnswer(text: string, run: PlannerRun, draft: Proposal | nul
       return { reply: reason instanceof Error ? reason.message : 'Уточните итоги дня.' };
     }
   }
+  if (run.checkIn) return { reply: reply || 'Расскажите, что произошло за день.' };
   if (result?.newGoals !== undefined && !draft && context.data && run.batchScopes) {
     const { data } = context;
     const items = result.newGoals;

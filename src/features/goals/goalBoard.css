@@ -1,0 +1,22 @@
+.goal-board { display: grid; gap: .75rem; margin-block: .75rem 1rem; }
+.goal-board h3, .goal-board h4, .goal-board-card p { margin: 0; overflow-wrap: anywhere; }
+.goal-board-toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.goal-board-grid { display: grid; gap: .6rem; }
+.goal-board-tasks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.goal-board-notes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.goal-board-grid > section { background: #101a2d; border: 1px solid var(--border); border-radius: .65rem; padding: .6rem; display: grid; align-content: start; gap: .5rem; min-width: 0; }
+.goal-board-card { display: grid; gap: .35rem; background: #17243b; border-radius: .45rem; padding: .5rem; overflow-wrap: anywhere; }
+.goal-board-card p { white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.goal-board-child { text-align: left; width: 100%; overflow-wrap: anywhere; }
+.goal-board-card .lg-select, .goal-board .lg-input, .goal-board .lg-textarea, .goal-board .lg-select { width: 100%; max-width: 100%; min-width: 0; }
+.goal-task-menu { position: relative; }
+.goal-task-menu-items { position: absolute; z-index: 1; right: 0; min-width: 156px; display: grid; gap: .35rem; padding: .4rem; background: #14213a; border: 1px solid var(--border); border-radius: .5rem; }
+.lg-focus-clock { display: grid; place-items: center; margin: .25rem auto; border: .22rem solid var(--accent); border-radius: 50%; width: min(100%, 10rem); aspect-ratio: 1; font-size: clamp(2.6rem, 9vw, 3.2rem); font-variant-numeric: tabular-nums; font-weight: 700; }
+@media (max-width: 700px) {
+  .goal-board-tasks, .goal-board-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .goal-board-tasks, .goal-board-notes { grid-template-columns: minmax(0, 1fr); }
+}
+.goal-board-parent { justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+.gx-modal.gx-modal--wide.goal-board-modal { width: min(100%, 1040px); }

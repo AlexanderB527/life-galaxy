@@ -2,6 +2,8 @@ import { openDB, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import { scopeVersion, type PlannerChange } from '../domain/plannerChanges';
 import {
   changeTaskStatus,
+  journalEntry,
+  toDateKey,
   createBackup,
   createTask,
   dailyGoalFromDraft,
@@ -539,10 +541,13 @@ export async function createRepository(options?: RepositoryOptions): Promise<Rep
         }
       }
       await Promise.all([
+        tx.objectStore('notes').add(journalEntry('agent', toDateKey(), 'Предложение агента применено',
+          changes.flatMap(change => change.summary).join('\n'))),
         ...changes.flatMap(change => [
           change.goal && tx.objectStore('goals').put(change.goal),
           change.task && tx.objectStore('tasks').put(change.task),
           change.measurement && tx.objectStore('measurements').add(change.measurement),
+          change.note && tx.objectStore('notes').add(change.note),
           change.remove && tx.objectStore('goals').delete(change.remove),
         ]),
         tx.done,

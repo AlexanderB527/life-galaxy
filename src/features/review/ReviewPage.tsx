@@ -54,6 +54,15 @@ export function ReviewPage() {
   const goalSphereIds = new Map(data.goals.map((goal) => [goal.id, goal.sphereId]));
   const goals = data.goals.filter((goal) => goal.status !== 'archived');
   const asOf = range.end < today ? range.end : today;
+  const eventsBySphere = new Map<string | null, number>();
+  for (const note of data.notes) {
+    if (!note.journalKind && note.occurredOn && note.occurredOn >= range.start && note.occurredOn <= asOf) {
+      eventsBySphere.set(note.sphereId, (eventsBySphere.get(note.sphereId) ?? 0) + 1);
+    }
+  }
+  const lifeFacts = [...eventsBySphere].map(([sphereId, count]) =>
+    `${sphereNames.get(sphereId ?? '') ?? 'Без сферы'} · записей о событиях: ${count}`,
+  );
   const measurements = data.measurements.filter((entry) => entry.measuredOn <= asOf);
   const results = goals.map((goal) => {
     const measurement = goal.metricType === 'numeric'
@@ -82,6 +91,7 @@ export function ReviewPage() {
     const stats = computeTaskStats(tasks);
     const facts = [
       `Текущее состояние задач квартала: ${stats.done} выполнено из ${stats.active}, ${stats.cancelled} отменено`,
+      ...lifeFacts,
       ...sortedTasks.map((task) =>
         `${task.date} · ${task.title} · ${task.status === 'done' ? 'Выполнено' : task.status === 'cancelled' ? 'Отменено' : 'В плане'}`,
       ),
@@ -119,6 +129,9 @@ export function ReviewPage() {
       const goalYear = Number(goal.targetDate.slice(0, 4));
       if (Number.isFinite(goalYear)) years.add(goalYear);
     }
+  }
+  for (const note of data.notes) {
+    if (note.occurredOn) years.add(Number(note.occurredOn.slice(0, 4)));
   }
   const yearOptions = [...years].sort((a, b) => a - b);
 
@@ -198,6 +211,13 @@ export function ReviewPage() {
           {quarter} квартал {year}: {range.start} — {range.end}
         </p>
       </div>
+
+      {lifeFacts.length > 0 && (
+        <section className="lg-card daily-section" aria-labelledby="review-life-title">
+          <h2 id="review-life-title">События жизни по сферам</h2>
+          <ul>{lifeFacts.map((fact, index) => <li key={index}>{fact}</li>)}</ul>
+        </section>
+      )}
 
       <section className="lg-card daily-section" data-testid="review-tasks" aria-labelledby="review-tasks-title">
         <h2 id="review-tasks-title">Задачи за квартал</h2>

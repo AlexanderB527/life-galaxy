@@ -2,7 +2,7 @@ import { isValidDateKey } from './dates';
 import { newId, nowIso } from './ids';
 import { isGoalScheduled, plannedGoalStart, validateGoal, validateMeasurement } from './goals';
 import { changeTaskStatus, createTask, rescheduleTask, validateTask } from './tasks';
-import { HORIZON_LABELS, type DataSnapshot, type DateKey, type Goal, type Horizon, type Measurement, type Task } from './types';
+import { HORIZON_LABELS, type DataSnapshot, type DateKey, type Goal, type Horizon, type Measurement, type Note, type Task } from './types';
 
 type State = Pick<DataSnapshot, 'goals' | 'tasks' | 'measurements' | 'spheres'>;
 export type PlannerChange = {
@@ -12,6 +12,7 @@ export type PlannerChange = {
   goal?: Goal;
   task?: Task;
   measurement?: Measurement;
+  note?: Note;
   remove?: string;
 };
 

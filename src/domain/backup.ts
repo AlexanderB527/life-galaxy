@@ -366,6 +366,7 @@ export function validateBackup(raw: unknown): BackupValidation {
       add(`${label}: время напоминания должно быть в формате ЧЧ:ММ`);
     }
     expectEnum(item, 'status', TASK_STATUSES, label, add);
+    if (item.inProgress !== undefined) expectBoolean(item, 'inProgress', label, add);
     const history = item.history;
     if (!Array.isArray(history)) {
       add(`${label}: поле «history» должно быть массивом`);
@@ -484,6 +485,11 @@ export function validateBackup(raw: unknown): BackupValidation {
     const id = expectString(item, 'id', label, add, true);
     expectString(item, 'title', label, add);
     expectString(item, 'body', label, add);
+    if (item.journalKind !== undefined) expectEnum(item, 'journalKind', ['rest', 'review', 'agent', 'schedule'] as const, label, add);
+    if (item.occurredOn !== undefined && (typeof item.occurredOn !== 'string' || !isValidDateKey(item.occurredOn))) {
+      add(`${label}: некорректная дата события`);
+    }
+    if (item.boardStatus !== undefined) expectEnum(item, 'boardStatus', ['inbox', 'working', 'ready'] as const, label, add);
     const sphereId = expectNullableId(item, 'sphereId', label, add);
     const goalId = expectNullableId(item, 'goalId', label, add);
     expectString(item, 'createdAt', label, add);

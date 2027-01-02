@@ -19,6 +19,7 @@ test('у галактики, сферы, цели и рукава отдельн
   const log = panel.getByRole('log');
   const memory = 'Утром доступно 20 минут';
   await page.locator('.galaxy-agent').click();
+  await page.getByRole('button', { name: 'Открыть чат', exact: true }).click();
   await expect(panel).toHaveAccessibleName('Чат галактики');
   await input.fill('Запомни: ' + memory);
   await button('В общую память').click();

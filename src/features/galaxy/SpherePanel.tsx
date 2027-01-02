@@ -204,7 +204,7 @@ export function SpherePanel({
         (note) =>
           note.sphereId === sphere.id || (note.goalId !== null && goalIds.has(note.goalId)),
       )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      .sort((a, b) => (b.occurredOn ?? b.updatedAt.slice(0, 10)).localeCompare(a.occurredOn ?? a.updatedAt.slice(0, 10)) || b.updatedAt.localeCompare(a.updatedAt));
     if (sphereNotes.length === 0) {
       return (
         <div className="lg-empty">
@@ -219,7 +219,8 @@ export function SpherePanel({
             <span className="sphere-simple-title">{note.title || 'Без заголовка'}</span>
             {note.body && <p className="sphere-note-body">{note.body}</p>}
             <span className="sphere-simple-meta">
-              {note.updatedAt.slice(0, 10)}
+              {note.occurredOn ?? note.updatedAt.slice(0, 10)}
+              {note.occurredOn && ' · событие дня'}
               {note.goalId && goalTitleById.get(note.goalId)
                 ? ` · цель: ${goalTitleById.get(note.goalId)}`
                 : ''}
